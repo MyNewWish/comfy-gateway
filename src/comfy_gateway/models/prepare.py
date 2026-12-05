@@ -30,7 +30,6 @@ is recorded in the Manifest: filename, dest, url, size, sha256, gated, binds.
 from __future__ import annotations
 
 import shutil
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO
@@ -59,13 +58,8 @@ from comfy_gateway.models.resolve import (
     required_models,
     rewrite,
 )
-from comfy_gateway.output import ExitCode, Reporter
-
-GIB = 1024**3
-VRAM_OVERHEAD = 1.15
-"""Weights plus activations: a GPU with this much more VRAM than the models is `ok`."""
-VRAM_TIGHT = 0.7
-"""Down to this share of the models' size, offloading usually still works: `tight`."""
+from comfy_gateway.models.vram import rate_vram
+from comfy_gateway.output import ExitCode, Reporter, ask, gib
 
 
 @dataclass
@@ -192,7 +186,7 @@ def prepare_models(
         if free is not None and free < download_bytes:
             reporter.item("NO_SPACE", workflow_id, need=str(download_bytes), free=str(free))
             blocks.add(ExitCode.ERROR)
-    _rate_vram(workflow_id, manifest, total_known, reporter)
+    rate_vram(workflow_id, manifest, total_known, host.probe_gpus(), reporter)
 
     if (code := blocks.code) is not None:
         return Prepared(code, node_defs)
@@ -212,7 +206,11 @@ def prepare_models(
             )
             return Prepared(ExitCode.ERROR, node_defs)
     downloads = [item for item in missing if item.needs_download]
-    if downloads and not yes and not _ask(len(downloads), download_bytes, stdin or sys.stdin):
+    if (
+        downloads
+        and not yes
+        and not ask(f"Download {len(downloads)} model(s), {gib(download_bytes)} GiB?", stdin)
+    ):
         reporter.item("CONFIRM", workflow_id, download=str(len(downloads)), confirm=confirm)
         return Prepared(ExitCode.NEEDS_CONFIRMATION, node_defs)
 
@@ -439,7 +437,7 @@ def _quarantine(
     reporter.item(
         "VERDICT", filename, sha256=item.sha256, verdict=report.verdict, report=report.report
     )
-    if trust.ask(
+    if ask(
         f"Approve {filename} (sha256 {item.sha256}, verdict {report.verdict}) and move it "
         "into ComfyUI's models folder?",
         stdin,
@@ -566,37 +564,6 @@ def _verify(filename: str, entry: dict[str, Any], path: Path | None, reporter: R
         return False
     reporter.item("VERIFIED", filename, path=path.as_posix(), sha256=actual)
     return True
-
-
-def _rate_vram(workflow_id: str, manifest: Manifest, model_bytes: int, reporter: Reporter) -> None:
-    override: Any = manifest.data.get("min_vram_gb")
-    need_gb = (
-        float(override)
-        if isinstance(override, (int, float))
-        else round(model_bytes / GIB * VRAM_OVERHEAD, 1)
-    )
-    if model_bytes <= 0 and not isinstance(override, (int, float)):
-        return
-    gpus = host.probe_gpus()
-    if not gpus:
-        reporter.item("VRAM", workflow_id, need_gb=f"{need_gb:g}", rating="unknown")
-        return
-    have_gb = round(max(g.vram_mib for g in gpus) / 1024, 1)
-    if have_gb >= need_gb:
-        rating = "ok"
-    elif have_gb >= need_gb * VRAM_TIGHT:
-        rating = "tight"
-    else:
-        rating = "insufficient"
-    reporter.item("VRAM", workflow_id, need_gb=f"{need_gb:g}", gpu_gb=f"{have_gb:g}", rating=rating)
-
-
-def _ask(count: int, size: int, stdin: TextIO) -> bool:
-    if not stdin.isatty():
-        return False
-    print(f"Download {count} model(s), {size / GIB:.1f} GiB? [y/N] ", end="", file=sys.stderr)
-    sys.stderr.flush()
-    return stdin.readline().strip().lower() in ("y", "yes")
 
 
 def _free_space(folders: _Folders, missing: list[_Missing]) -> int | None:

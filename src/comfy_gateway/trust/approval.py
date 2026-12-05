@@ -11,12 +11,11 @@ at the interactive prompt, never by `--yes` and never from a verdict.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, TextIO, cast
+from typing import Any, cast
 
 from comfy_gateway.config import Config
 from comfy_gateway.manifest import Manifest, ManifestError
@@ -77,16 +76,6 @@ def manifests(config: Config) -> Iterator[ManifestFile]:
             yield ManifestFile(folder.name, path, Manifest.load(path))
         except ManifestError:
             continue
-
-
-def ask(question: str, stdin: TextIO | None = None) -> bool:
-    """A yes typed at a terminal; anything else (or no terminal) is no."""
-    stream = stdin or sys.stdin
-    if not stream.isatty():
-        return False
-    print(f"{question} [y/N] ", end="", file=sys.stderr)
-    sys.stderr.flush()
-    return stream.readline().strip().lower() in ("y", "yes")
 
 
 def _repo_key(entry: dict[str, Any]) -> str | None:

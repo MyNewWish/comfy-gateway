@@ -34,7 +34,7 @@ Optional: `uv run pre-commit install` runs ruff and pyright on every commit.
 
 ### CLI output contract
 
-Every `cg` command prints one line per item: an upper-case code, a subject and optional `key=value` fields (values with spaces are JSON-quoted), e.g. `CREATED .env` or `MISSING_UV uv install="..."`. With `--json`, a final line holds `{"command", "ok", "exit_code", "items"}`. Exit codes (`comfy_gateway.output.ExitCode`): 0 ok, 1 error, 2 usage, 3 missing uv, 4 missing secret, 5 needs approval, 6 validation failed, 7 ComfyUI down, 8 Test run failed, 9 needs confirmation, 10 ComfyUI busy.
+Every `cg` command prints one line per item: an upper-case code, a subject and optional `key=value` fields (values with spaces are JSON-quoted), e.g. `CREATED .env` or `MISSING_UV uv install="..."`. Field names are shared: `detail=` is prose for a human, `reason=` a short keyword to branch on (e.g. `reason=torch-family`), `fix=` a command or step that resolves the item, `note=` background; a command run outside a Project folder prints `NO_PROJECT - detail=` (exit 1). Sizes in `*_gb=` fields and prompts are GiB (1024³ bytes). With `--json`, a final line holds `{"command", "ok", "exit_code", "items"}`. Exit codes (`comfy_gateway.output.ExitCode`): 0 ok, 1 error, 2 usage, 3 missing uv, 4 missing secret, 5 needs approval, 6 validation failed, 7 ComfyUI down, 8 Test run failed, 9 needs confirmation, 10 ComfyUI busy.
 
 ### Test fakes
 

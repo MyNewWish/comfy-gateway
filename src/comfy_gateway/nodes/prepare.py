@@ -42,7 +42,7 @@ from comfy_gateway.nodes.install import (
     zip_url,
 )
 from comfy_gateway.nodes.resolve import NodeDbError, load_node_map, match_packs
-from comfy_gateway.output import ExitCode, Reporter
+from comfy_gateway.output import ExitCode, Reporter, ask
 from comfy_gateway.restart import RESTART_TIMEOUT, restart_comfy
 from comfy_gateway.trust_cmd import print_pack_report
 
@@ -219,7 +219,7 @@ def _approval(
     entry["commit"] = report.commit
     entry["zip"] = _zip(config, entry)
     print_pack_report(report, reporter)
-    if trust.ask(
+    if ask(
         f"Approve {slug}@{report.commit} (verdict {report.verdict}) and install it into "
         "ComfyUI's custom_nodes?",
         stdin,

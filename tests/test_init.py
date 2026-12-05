@@ -251,7 +251,7 @@ def test_unpushed_commit_is_pinned_with_a_warning(
 
     assert pinned(project) == [PIN]
     out = capsys.readouterr().out.splitlines()
-    assert f'WARN pin commit={COMMIT} reason="not pushed to any remote branch"' in out
+    assert f'WARN pin commit={COMMIT} detail="not pushed to any remote branch"' in out
     assert json.loads(out[-1])["ok"] is True
 
 
@@ -265,7 +265,7 @@ def test_uncommitted_changes_are_warned_about(
 
     out = capsys.readouterr().out.splitlines()
     assert (
-        f'WARN pin commit={COMMIT} reason="uncommitted changes are not in the pinned commit"' in out
+        f'WARN pin commit={COMMIT} detail="uncommitted changes are not in the pinned commit"' in out
     )
 
 

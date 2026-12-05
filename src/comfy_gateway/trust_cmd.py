@@ -28,14 +28,13 @@ from typing import Any, TextIO
 
 from comfy_gateway.config import Config, ConfigError
 from comfy_gateway.models.catalog import basename
-from comfy_gateway.output import ExitCode, Reporter
+from comfy_gateway.output import ExitCode, Reporter, ask
 from comfy_gateway.trust import (
     ManifestFile,
     PackReport,
     TrustError,
     approve_model,
     approve_pack,
-    ask,
     inspect_pack,
     load_report,
     manifests,

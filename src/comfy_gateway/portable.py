@@ -20,6 +20,7 @@ from typing import Any, cast
 
 from comfy_gateway.fetcher import download
 from comfy_gateway.host import Gpu, unpack_archive
+from comfy_gateway.output import gib
 
 RELEASE_REPO = "Comfy-Org/ComfyUI"
 FOLDER = "ComfyUI_windows_portable"
@@ -139,7 +140,7 @@ def install(offer: Offer) -> Path:
         raise PortableError(f"{offer.folder} already exists; pass --dest to install elsewhere")
     if offer.free < offer.needed:
         raise PortableError(
-            f"{offer.dest} has {gb(offer.free)} GB free, {gb(offer.needed)} GB needed"
+            f"{offer.dest} has {gb(offer.free)} GiB free, {gb(offer.needed)} GiB needed"
         )
     assert offer.build.sha256 is not None
     archive = download(
@@ -164,8 +165,8 @@ def install(offer: Offer) -> Path:
 
 
 def gb(size: int) -> str:
-    """A size in GB, for output."""
-    return f"{size / 1024**3:.2f}"
+    """A size in GiB (two decimals), for output."""
+    return gib(size, 2)
 
 
 def _free(folder: Path) -> int:

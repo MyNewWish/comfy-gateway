@@ -176,11 +176,11 @@ def package_requirement(reporter: Reporter) -> str:
         commit = _git("rev-parse", "HEAD")
         if commit:
             if _git("status", "--porcelain", "--untracked-files=no"):
-                reason = "uncommitted changes are not in the pinned commit"
-                reporter.item("WARN", "pin", commit=commit, reason=reason)
+                detail = "uncommitted changes are not in the pinned commit"
+                reporter.item("WARN", "pin", commit=commit, detail=detail)
             if not _git("branch", "-r", "--contains", commit):
                 reporter.item(
-                    "WARN", "pin", commit=commit, reason="not pushed to any remote branch"
+                    "WARN", "pin", commit=commit, detail="not pushed to any remote branch"
                 )
     if commit:
         return f"{PACKAGE} @ git+{REPO_URL}@{commit}"

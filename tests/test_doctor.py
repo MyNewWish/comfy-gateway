@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -199,6 +200,44 @@ def test_reports_the_nvidia_gpu(
     assert 'GPU "NVIDIA GeForce RTX 4090" vram_gb=24.0 driver=581.57 compute_cap=8.9' in output(
         capsys
     )
+
+
+def test_outside_a_project_doctor_reports_no_project_like_every_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = doctor(tmp_path)
+
+    assert code == ExitCode.ERROR
+    [line] = output(capsys)
+    assert line.startswith("NO_PROJECT - detail=")
+
+
+def test_each_workflow_is_rated_for_the_gpus_vram(
+    project_dir: Path,
+    fake_comfy: FakeComfy,
+    fake_nvidia_smi: FakeNvidiaSmi,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gib = 1024**3
+    manifests = {
+        "small": {"models": [{"filename": "a.safetensors", "size": 2 * gib}]},
+        "medium": {"models": [{"filename": "b.safetensors", "size": 22 * gib}]},
+        "huge": {"models": [{"filename": "c.safetensors", "size": gib}], "min_vram_gb": 48},
+        "empty": {"models": []},
+    }
+    for workflow, manifest in manifests.items():
+        folder = project_dir / "workflows" / workflow
+        folder.mkdir(parents=True)
+        (folder / "manifest.json").write_text(json.dumps(manifest))
+
+    code = doctor(project_dir)
+
+    assert code == ExitCode.OK
+    assert [line for line in output(capsys) if line.startswith("VRAM ")] == [
+        "VRAM huge need_gb=48 gpu_gb=24 rating=insufficient",
+        "VRAM medium need_gb=25.3 gpu_gb=24 rating=tight",
+        "VRAM small need_gb=2.3 gpu_gb=24 rating=ok",
+    ]
 
 
 def test_each_nvidia_gpu_is_reported(

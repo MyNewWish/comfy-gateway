@@ -14,7 +14,8 @@ from pathlib import Path
 
 from comfy_gateway import portable
 from comfy_gateway.comfy_client import Health, State, health, scan_ports
-from comfy_gateway.config import REMOTE_DISABLED, Config, ConfigError, save_settings
+from comfy_gateway.commands import load_config
+from comfy_gateway.config import REMOTE_DISABLED, Config, save_settings
 from comfy_gateway.fetcher import DownloadError, HashMismatch
 from comfy_gateway.host import (
     DEFAULT_PORT,
@@ -26,7 +27,9 @@ from comfy_gateway.host import (
     probe_gpus,
     search_places,
 )
-from comfy_gateway.output import ExitCode, Reporter
+from comfy_gateway.models.vram import manifest_model_bytes, rate_vram
+from comfy_gateway.output import ExitCode, Reporter, ask, gib
+from comfy_gateway.trust import manifests
 
 
 def run_doctor(
@@ -37,10 +40,8 @@ def run_doctor(
     install_portable: bool = False,
     dest: Path | None = None,
 ) -> ExitCode:
-    try:
-        config = Config.load(project_dir)
-    except ConfigError as error:
-        reporter.item("ERROR", "config", message=str(error))
+    config = load_config(reporter, project_dir)
+    if config is None:
         return ExitCode.ERROR
     if config.comfy_url and config.comfy_is_remote:
         return _remote_doctor(config.comfy_url, reporter)
@@ -56,7 +57,7 @@ def run_doctor(
     url = saved_url
     if saved_url is None or probe(saved_url).state is State.DOWN:
         if saved_url:
-            reporter.item("REDISCOVER", "comfyui", reason=f"nothing answers at {saved_url}")
+            reporter.item("REDISCOVER", "comfyui", detail=f"nothing answers at {saved_url}")
         ports = tuple(p for p in config.comfy_ports if f"http://127.0.0.1:{p}" not in probed)
         probed.update(scan_ports(ports))
         url = next((u for u, h in probed.items() if h.state is State.UP), saved_url)
@@ -91,7 +92,7 @@ def run_doctor(
             if chosen is not None:
                 reporter.item("FOUND", str(chosen.root), kind=chosen.kind)
     elif install_portable:
-        reporter.item("SKIPPED", "portable", reason="a ComfyUI install was already found")
+        reporter.item("SKIPPED", "portable", detail="a ComfyUI install was already found")
 
     if url is None:
         url = (
@@ -107,6 +108,14 @@ def run_doctor(
     status = probe(url)
     _report_health(url, status, reporter)
     _report_gpus(gpus, reporter)
+    for found in manifests(config):
+        rate_vram(
+            found.workflow,
+            found.manifest,
+            manifest_model_bytes(found.manifest),
+            gpus,
+            reporter,
+        )
     return ExitCode.COMFY_DOWN if status.state is State.DOWN else ExitCode.OK
 
 
@@ -141,7 +150,7 @@ def _offer_portable(
     try:
         offer = portable.plan(config.github_api_url, gpu, list(candidates), dest)
     except portable.PortableError as error:
-        reporter.item("WARN", "portable", reason=str(error))
+        reporter.item("WARN", "portable", detail=str(error))
         return ExitCode.ERROR if install else None
     build = offer.build
     reporter.item(
@@ -159,8 +168,11 @@ def _offer_portable(
     )
     warning = portable.driver_warning(build, gpu)
     if warning:
-        reporter.item("WARN", "driver", reason=warning)
-    if not (install or _confirmed(offer)):
+        reporter.item("WARN", "driver", detail=warning)
+    question = (
+        f"Download {build.name} ({portable.gb(build.size)} GiB) and unpack it into {offer.folder}?"
+    )
+    if not (install or ask(question)):
         return None
     try:
         folder = portable.install(offer)
@@ -174,24 +186,10 @@ def _offer_portable(
         )
         return ExitCode.ERROR
     except (portable.PortableError, DownloadError, UnpackError, OSError) as error:
-        reporter.item("ERROR", "portable", message=str(error))
+        reporter.item("INSTALL_FAILED", "portable", detail=str(error))
         return ExitCode.ERROR
     reporter.item("INSTALLED", str(folder), asset=build.name, sha256=build.sha256 or "")
     return folder / "ComfyUI"
-
-
-def _confirmed(offer: portable.Offer) -> bool:
-    """Ask at the terminal; without one, nothing is installed."""
-    if not sys.stdin.isatty():
-        return False
-    print(
-        f"Download {offer.build.name} ({portable.gb(offer.build.size)} GB) and unpack it "
-        f"into {offer.folder}? [y/N] ",
-        end="",
-        file=sys.stderr,
-        flush=True,
-    )
-    return sys.stdin.readline().strip().lower() in ("y", "yes")
 
 
 def _remote_doctor(url: str, reporter: Reporter) -> ExitCode:
@@ -199,7 +197,7 @@ def _remote_doctor(url: str, reporter: Reporter) -> ExitCode:
     reporter.item("REMOTE", url, disabled="install,download,restart", note=REMOTE_DISABLED)
     status = health(url)
     _report_health(url, status, reporter)
-    reporter.item("SKIPPED", "gpu", reason="ComfyUI runs on another machine")
+    reporter.item("SKIPPED", "gpu", detail="ComfyUI runs on another machine")
     return ExitCode.COMFY_DOWN if status.state is State.DOWN else ExitCode.OK
 
 
@@ -233,9 +231,9 @@ UNTESTED_GPU = (
 def _report_gpus(gpus: list[Gpu], reporter: Reporter) -> None:
     """The GPU check informs and warns; it never blocks."""
     if not gpus:
-        reporter.item("WARN", "gpu", reason=UNTESTED_GPU)
+        reporter.item("WARN", "gpu", detail=UNTESTED_GPU)
     for gpu in gpus:
-        fields = {"vram_gb": f"{gpu.vram_mib / 1024:.1f}"}
+        fields = {"vram_gb": gib(gpu.vram_mib * 1024**2)}
         if gpu.driver:
             fields["driver"] = gpu.driver
         if gpu.compute_cap:

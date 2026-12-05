@@ -14,7 +14,7 @@ Uploads to a remote ComfyUI cannot be deleted from here and are left alone.
 Never runs automatically.
 
 Items: `REMOVED <path> where=data|comfy sha256=... bytes=...` (`WOULD_REMOVE`
-with `--dry-run`), `SKIPPED comfy-inputs reason=...`, `WARN <job.json> reason=...`,
+with `--dry-run`), `SKIPPED comfy-inputs detail=...`, `WARN <job.json> detail=...`,
 then `GC <data folder> removed=<n> kept=<n> bytes=<n> dry_run=true|false`.
 """
 
@@ -28,7 +28,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from comfy_gateway.config import Config, ConfigError, is_local_url
+from comfy_gateway.commands import load_config
+from comfy_gateway.config import Config, is_local_url
 from comfy_gateway.jobs import JOB_FILE
 from comfy_gateway.jobs.inputs import UPLOAD_CACHE, UPLOAD_SUBFOLDER
 from comfy_gateway.output import ExitCode, Reporter
@@ -69,10 +70,8 @@ def collect_garbage(
     except ValueError as error:
         reporter.item("BAD_AGE", older_than, detail=str(error))
         return ExitCode.USAGE
-    try:
-        config = Config.load()
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter)
+    if config is None:
         return ExitCode.ERROR
     cutoff = (now if now is not None else time.time()) - seconds
 
@@ -143,7 +142,7 @@ def _inputs_of_recent_jobs(config: Config, cutoff: float, reporter: Reporter) ->
                 hashes = {str(cast(dict[str, Any], i)["sha256"]) for i in inputs.values()}
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 if job_file.stat().st_mtime >= cutoff:
-                    reporter.item("WARN", str(job_file), reason="unreadable job.json")
+                    reporter.item("WARN", str(job_file), detail="unreadable job.json")
                 continue
             if _submitted_at(record, job_file) >= cutoff:
                 in_use |= hashes
@@ -169,14 +168,14 @@ def _local_comfy_input(config: Config, reporter: Reporter) -> Path | None:
         reporter.item(
             "SKIPPED",
             "comfy-inputs",
-            reason=f"ComfyUI is remote ({config.comfy_url}); delete its input/cg files there",
+            detail=f"ComfyUI is remote ({config.comfy_url}); delete its input/cg files there",
         )
         return None
     if config.comfy_root is None or not (config.comfy_root / "input").is_dir():
         reporter.item(
             "SKIPPED",
             "comfy-inputs",
-            reason="COMFY_ROOT is not set or has no input folder; run `cg doctor`",
+            detail="COMFY_ROOT is not set or has no input folder; run `cg doctor`",
         )
         return None
     return config.comfy_root / "input"
