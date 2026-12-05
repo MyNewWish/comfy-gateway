@@ -377,6 +377,7 @@ async def _execute(state: FakeState, item: dict[str, Any]) -> None:
     outputs: dict[str, Any] = {}
     width, height, batch = _dimensions(prompt)
     seed_key = _seed_key(prompt)
+    seconds = _seconds(prompt)
     for node_id, node in prompt.items():
         if prompt_id in state.interrupted:
             data = {
@@ -407,7 +408,7 @@ async def _execute(state: FakeState, item: dict[str, Any]) -> None:
             )
         if state.exec_delay:
             await asyncio.sleep(state.exec_delay)
-        output = _make_output(state, node, width, height, batch, seed_key)
+        output = _make_output(state, node, width, height, batch, seed_key, seconds)
         if output:
             outputs[node_id] = output
             await state.broadcast(
@@ -470,8 +471,23 @@ def _seed_key(prompt: dict[str, Any]) -> str:
     return "|".join(parts)
 
 
+def _seconds(prompt: dict[str, Any]) -> float:
+    """Audio length: the first literal `seconds` input in the prompt, else 1 second."""
+    for node in prompt.values():
+        value = node.get("inputs", {}).get("seconds")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+    return 1.0
+
+
 def _make_output(
-    state: FakeState, node: dict[str, Any], width: int, height: int, batch: int, seed_key: str
+    state: FakeState,
+    node: dict[str, Any],
+    width: int,
+    height: int,
+    batch: int,
+    seed_key: str,
+    seconds: float = 1.0,
 ) -> dict[str, Any] | None:
     cls = node["class_type"]
     if cls in OUTPUT_IMAGE_NODES:
@@ -486,7 +502,7 @@ def _make_output(
     if cls in OUTPUT_AUDIO_NODES:
         prefix = str(node["inputs"].get("filename_prefix", "audio/ComfyUI"))
         name, subfolder, path = _next_file(state.root / "output", prefix, "flac")
-        path.write_bytes(b"fLaC" + hashlib.sha256(seed_key.encode()).digest())
+        path.write_bytes(_flac(seconds, seed_key))
         return {"audio": [{"filename": name, "subfolder": subfolder, "type": "output"}]}
     return None
 
@@ -500,6 +516,22 @@ def _next_file(base: Path, prefix: str, ext: str) -> tuple[str, str, Path]:
         n += 1
     name = f"{stem}_{n:05}_.{ext}"
     return name, subfolder, folder / name
+
+
+def _flac(seconds: float, key: str) -> bytes:
+    """A FLAC header whose STREAMINFO says `seconds` at 44.1 kHz, plus bytes that depend on `key`.
+
+    There are no audio frames; readers of the header see the right length.
+    """
+    rate, channels, bits = 44100, 2, 16
+    samples = round(seconds * rate)
+    packed = (rate << 44) | ((channels - 1) << 41) | ((bits - 1) << 36) | samples
+    info = struct.pack(">HH", 4096, 4096) + bytes(6) + packed.to_bytes(8, "big")
+    info += hashlib.md5(key.encode()).digest()
+    streaminfo = bytes([0]) + len(info).to_bytes(3, "big") + info
+    padding = hashlib.sha256(key.encode()).digest()
+    last = bytes([0x81]) + len(padding).to_bytes(3, "big") + padding
+    return b"fLaC" + streaminfo + last
 
 
 def _png(width: int, height: int, key: str) -> bytes:

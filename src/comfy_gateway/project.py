@@ -43,6 +43,10 @@ CG_DATA_DIR={data_dir}
 # COMFY_PYTHON=
 # COMFY_LAUNCHER=
 
+# Folders clients may pass local input paths from, separated by the OS path
+# separator (; on Windows, : elsewhere). Unset: URLs and base64 only.
+# ALLOWED_INPUT_DIRS=
+
 # Secrets, read only by the gateway's code (never from the shell environment).
 {secrets}"""
 

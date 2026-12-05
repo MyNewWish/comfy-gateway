@@ -53,6 +53,8 @@ class Config:
     comfy_ports: tuple[int, ...]
     """Local ports scanned for a running ComfyUI when the saved URL does not answer."""
     _secrets: Mapping[str, str] = field(repr=False, compare=False)
+    allowed_input_dirs: tuple[Path, ...] = ()
+    """`ALLOWED_INPUT_DIRS`: the only folders local input paths may come from."""
 
     @classmethod
     def load(cls, project_dir: Path | None = None) -> Config:
@@ -76,6 +78,7 @@ class Config:
             return Path(value) if value else None
 
         roots = get("CG_DISCOVERY_ROOTS")
+        allowed = get("ALLOWED_INPUT_DIRS")
         ports = get("CG_COMFY_PORTS")
         try:
             comfy_ports = (
@@ -104,6 +107,9 @@ class Config:
             _secrets={
                 name: value for name in SECRET_NAMES if (value := file_values.get(name, "").strip())
             },
+            allowed_input_dirs=(
+                tuple(project / p for p in allowed.split(os.pathsep) if p) if allowed else ()
+            ),
         )
 
     def secret(self, name: str) -> str | None:
