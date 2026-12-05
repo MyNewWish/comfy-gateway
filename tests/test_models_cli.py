@@ -231,6 +231,38 @@ def test_hf_token_from_env_unlocks_a_gated_file_and_is_never_sent_to_another_hos
     assert all("Authorization" not in r.headers for r in fake_internet.cdn_requests)
 
 
+def test_civitai_downloads_use_civitai_token_from_env_and_ask_for_it_when_missing(
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    url = fake_internet.civitai_model("1234", WEIGHTS)
+    setup = ["setup", str(FIXTURES / "txt2img.json"), "--yes", "--model", f"{CHECKPOINT}={url}"]
+
+    code = main(setup)
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.MISSING_SECRET, out
+    [line] = lines(out, "MISSING_SECRET")
+    assert line.startswith(f"MISSING_SECRET CIVITAI_TOKEN file={CHECKPOINT} url={url} ")
+    assert all("Authorization" not in r.headers for r in fake_internet.requests_to("/civitai/"))
+
+    with (project / ".env").open("a") as env:
+        env.write(f"CIVITAI_TOKEN={fake_internet.civitai_token}\n")
+    code = main(setup)
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert fake_internet.civitai_token not in out
+    assert (fake_comfy.root / "models" / "checkpoints" / CHECKPOINT).read_bytes() == WEIGHTS
+    assert all(
+        "Authorization" not in r.headers
+        for r in fake_internet.requests
+        if not r.path.startswith("/civitai/")
+    )
+
+
 def test_hugging_face_search_candidates_are_listed_for_the_user_to_choose(
     project: Path,
     fake_comfy: FakeComfy,

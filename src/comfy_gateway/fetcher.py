@@ -8,9 +8,10 @@ gave, a GitHub archive) the file lands with the hash it has, which `download`
 returns so the caller records it (Manifest) and prints it, and every later
 install of that file is verified against it.
 
-Secrets: `tokens` maps a host (`netloc`, e.g. `huggingface.co`) to its bearer
-token. A token is sent only in requests to that exact host and never follows a
-redirect to another one (Hugging Face redirects downloads to its CDN).
+Secrets: `tokens` maps a site's base URL (e.g. `https://huggingface.co`,
+`https://civitai.com`) to its bearer token. A token is sent only in requests to
+that exact scheme and host, under the base URL's path, and never follows a
+redirect (Hugging Face and Civitai redirect downloads to their CDNs).
 """
 
 from __future__ import annotations
@@ -103,10 +104,25 @@ def download(
 
 
 def authorize(request: urllib.request.Request, tokens: Mapping[str, str]) -> None:
-    """Add the bearer token for the request's own host; it is not kept across redirects."""
-    token = tokens.get(urlsplit(request.full_url).netloc.lower())
+    """Add the bearer token for the request's own site; it is not kept across redirects."""
+    token = token_for(request.full_url, tokens)
     if token:
         request.add_unredirected_header("Authorization", f"Bearer {token}")
+
+
+def token_for(url: str, tokens: Mapping[str, str]) -> str | None:
+    """The token of the base URL (`https://host[/path]`) that `url` lies under, if any."""
+    target = urlsplit(url)
+    for base, token in tokens.items():
+        site = urlsplit(base)
+        prefix = site.path.rstrip("/")
+        if (
+            site.scheme == target.scheme
+            and site.netloc.lower() == target.netloc.lower()
+            and (not prefix or target.path == prefix or target.path.startswith(prefix + "/"))
+        ):
+            return token
+    return None
 
 
 def _fetch(url: str, part: Path, have: int, tokens: Mapping[str, str]) -> None:

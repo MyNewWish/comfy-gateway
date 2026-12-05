@@ -354,6 +354,7 @@ def project_dir(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
         "CG_MANAGER_DB_URL": f"{nowhere}/manager",
         "CG_REGISTRY_URL": f"{nowhere}/registry",
         "CG_PYPI_URL": f"{nowhere}/pypi-site",
+        "CG_CIVITAI_URL": f"{nowhere}/civitai",
     }
     if "fake_internet" in request.fixturenames:
         env.update(request.getfixturevalue("fake_internet").env())

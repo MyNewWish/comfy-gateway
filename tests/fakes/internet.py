@@ -103,7 +103,14 @@ class FakeInternet:
     manager_node_list: dict[str, Any] = field(default_factory=lambda: {"custom_nodes": []})
     registry: dict[str, dict[str, Any]] = field(default_factory=dict)
     pypi: set[str] = field(default_factory=set)
+    civitai_token: str = "civitai_fake_token"
+    civitai_models: dict[str, bytes] = field(default_factory=dict)
     requests: list[RecordedRequest] = field(default_factory=list)
+
+    def civitai_model(self, version_id: str, content: bytes) -> str:
+        """A Civitai model version that downloads only with CIVITAI_TOKEN; returns its URL."""
+        self.civitai_models[version_id] = content
+        return f"{self.url}/civitai/api/download/models/{version_id}"
 
     def env(self) -> dict[str, str]:
         return {
@@ -113,6 +120,7 @@ class FakeInternet:
             "CG_MANAGER_DB_URL": f"{self.url}/manager",
             "CG_REGISTRY_URL": f"{self.url}/registry",
             "CG_PYPI_URL": f"{self.url}/pypi-site",
+            "CG_CIVITAI_URL": f"{self.url}/civitai",
         }
 
     def hf_file(self, repo: str, path: str, content: bytes, **options: Any) -> HfFile:
@@ -476,6 +484,17 @@ def build_app(net: FakeInternet) -> web.Application:
         if name not in net.pypi:
             raise web.HTTPNotFound()
         return web.json_response({"info": {"name": name}, "releases": {"1.0": []}})
+
+    # Civitai
+
+    @routes.get("/civitai/api/download/models/{version}")
+    async def civitai_download(request: web.Request) -> web.Response:
+        content = net.civitai_models.get(request.match_info["version"])
+        if content is None:
+            raise web.HTTPNotFound()
+        if request.headers.get("Authorization") != f"Bearer {net.civitai_token}":
+            raise web.HTTPUnauthorized()
+        return web.Response(body=content, content_type="application/octet-stream")
 
     app = web.Application(middlewares=[record])
     app.add_routes(routes)

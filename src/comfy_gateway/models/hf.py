@@ -14,7 +14,6 @@ import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, cast
-from urllib.parse import urlsplit
 
 from comfy_gateway.fetcher import authorize
 from comfy_gateway.models.catalog import basename
@@ -76,8 +75,8 @@ class HuggingFace:
 
     @property
     def tokens(self) -> Mapping[str, str]:
-        """Per-host tokens for the Fetcher: HF_TOKEN for this endpoint's host only."""
-        return {urlsplit(self.endpoint).netloc.lower(): self.token} if self.token else {}
+        """Per-site tokens for the Fetcher: HF_TOKEN for this endpoint only."""
+        return {self.endpoint: self.token} if self.token else {}
 
     def owns(self, url: str) -> bool:
         return url.startswith(self.endpoint + "/")

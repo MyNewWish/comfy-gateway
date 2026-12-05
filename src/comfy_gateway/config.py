@@ -28,6 +28,7 @@ DEFAULT_GITHUB_API_URL = "https://api.github.com"
 DEFAULT_MANAGER_DB_URL = "https://raw.githubusercontent.com/ltdrdata/ComfyUI-Manager/main"
 DEFAULT_REGISTRY_URL = "https://api.comfy.org"
 DEFAULT_PYPI_URL = "https://pypi.org"
+DEFAULT_CIVITAI_URL = "https://civitai.com"
 COMFY_PORTS = (8188, 8000, 8189, 8190, 8001, 8288)
 """ComfyUI's default, the Desktop app's, and the next ones launchers (or a second copy) pick."""
 DEFAULT_SERVE_HOST = "127.0.0.1"
@@ -66,6 +67,8 @@ class Config:
     """`COMFY_AUTOSTART`: `cg serve` launches a local ComfyUI that is down (`false` turns off)."""
     pypi_url: str = DEFAULT_PYPI_URL
     """`CG_PYPI_URL`: PyPI, asked whether a Node pack's requirements exist (Trust reports)."""
+    civitai_url: str = DEFAULT_CIVITAI_URL
+    """`CG_CIVITAI_URL`: Civitai, the only site `CIVITAI_TOKEN` is sent to."""
     mcp_tools: str = "generic"
     """`MCP_TOOLS`: `generic` (list/describe/run tools) or `per_workflow` (a tool per Workflow)."""
 
@@ -134,6 +137,7 @@ class Config:
             comfy_autostart=(get("COMFY_AUTOSTART") or "true").lower()
             not in ("false", "0", "no", "off"),
             pypi_url=url("CG_PYPI_URL", DEFAULT_PYPI_URL),
+            civitai_url=url("CG_CIVITAI_URL", DEFAULT_CIVITAI_URL),
             mcp_tools=mcp_tools,
         )
 

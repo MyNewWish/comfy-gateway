@@ -37,7 +37,7 @@ Re-run the same `cg setup` command after each fix: kept downloads, installs and 
 | --- | --- | --- |
 | 0 | `READY <id> dir=` | Done. Offer the comfy-serve skill. |
 | 1 | see below | Fix, then re-run. |
-| 4 | `MISSING_SECRET HF_TOKEN url=` | The user accepts the licence at `url=` and adds `HF_TOKEN=<token>` to `.env` in their editor. The token stays out of chat. |
+| 4 | `MISSING_SECRET HF_TOKEN url=` or `MISSING_SECRET CIVITAI_TOKEN` | Hugging Face: the user accepts the licence at `url=` and adds `HF_TOKEN=<token>` to `.env` in their editor. Civitai: the user adds `CIVITAI_TOKEN=<token>` (their Civitai API key) to `.env`. Tokens stay out of chat. |
 | 5 | `NEEDS_APPROVAL` | Follow **Approval**. |
 | 6 | `INVALID <id>` | Follow **Mapping**. |
 | 7 | `COMFY` down | Back to step 2. |
@@ -51,6 +51,7 @@ Exit 1 items:
 - `UNRESOLVED <file>`: ask the user for a download URL, then re-run with `--model <file>=<url>`.
 - `UNKNOWN_NODE <class>` or `STILL_MISSING <class>`: no known Node pack provides it. Relay `detail=`; the user installs the pack.
 - `HASH_MISMATCH`, `DOWNLOAD_FAILED`, `INSTALL_FAILED`, `SOURCE_ERROR`: relay the line; re-run once for a network error.
+- `TRUST_ERROR <pack>`: the Trust report for a Node pack could not be made (GitHub unreachable, unknown repo or commit). Relay `detail=`; re-run once for a network error, else the user checks the pack's repo and commit.
 - `NO_SPACE`: relay it; the user frees disk.
 
 ## Approval

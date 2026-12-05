@@ -38,7 +38,15 @@ from typing import Any, TextIO
 from comfy_gateway import host, trust
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
 from comfy_gateway.config import REMOTE_DISABLED, Config
-from comfy_gateway.fetcher import AuthRequired, DownloadError, HashMismatch, download, file_sha256
+from comfy_gateway.fetcher import (
+    AuthRequired,
+    Downloaded,
+    DownloadError,
+    HashMismatch,
+    download,
+    file_sha256,
+    token_for,
+)
 from comfy_gateway.manifest import Manifest
 from comfy_gateway.models.catalog import Catalog, CatalogEntry, basename
 from comfy_gateway.models.hf import Gated, HuggingFace
@@ -123,6 +131,7 @@ def prepare_models(
     """
     catalog = Catalog.load(config)
     hf = HuggingFace(config.hf_endpoint, config.secret("HF_TOKEN"))
+    sites = _Sites(config, hf)
     needed = required_models(graph, node_defs) if requirements is None else requirements
     folders = _Folders(config, comfy)
     blocks = _Blocks()
@@ -213,9 +222,9 @@ def prepare_models(
         if item.hf_scan is None and item.quarantined is not None:
             code = _release(item, reporter)
         elif item.hf_scan is None:
-            code = _download(item, hf, reporter)
+            code = _download(item, sites, reporter)
         else:
-            code = _quarantine(item, config, hf, reporter, stdin)
+            code = _quarantine(item, config, sites, reporter, stdin)
         if code == ExitCode.NEEDS_APPROVAL:
             blocks.add(code)
             continue
@@ -385,7 +394,7 @@ def _landing_name(filename: str, url: Any) -> str:
 def _quarantine(
     item: _Missing,
     config: Config,
-    hf: HuggingFace,
+    sites: _Sites,
     reporter: Reporter,
     stdin: TextIO | None,
 ) -> ExitCode | None:
@@ -393,27 +402,9 @@ def _quarantine(
     filename = item.requirement.filename
     if item.quarantined is None:
         incoming = trust.quarantine_dir(config) / "incoming" / basename(filename)
-        try:
-            landed = download(
-                item.url, incoming, sha256=item.sha256, size=item.size, tokens=hf.tokens
-            )
-        except HashMismatch as mismatch:
-            reporter.item(
-                "HASH_MISMATCH",
-                filename,
-                url=item.url,
-                expected=mismatch.expected,
-                actual=mismatch.actual,
-            )
-            return ExitCode.ERROR
-        except AuthRequired:
-            licence = item.entry.get("gated") or hf.licence_page(item.url)
-            item.entry["gated"] = licence
-            reporter.item("MISSING_SECRET", "HF_TOKEN", file=filename, url=str(licence))
-            return ExitCode.MISSING_SECRET
-        except DownloadError as error:
-            reporter.item("DOWNLOAD_FAILED", filename, url=item.url, detail=str(error))
-            return ExitCode.ERROR
+        landed = _fetch(item, incoming, sites, reporter)
+        if isinstance(landed, ExitCode):
+            return landed
         item.sha256 = landed.sha256
         item.entry["sha256"] = item.sha256
         item.entry.setdefault("size", landed.size)
@@ -487,11 +478,40 @@ def _release(item: _Missing, reporter: Reporter) -> ExitCode | None:
     return None
 
 
-def _download(item: _Missing, hf: HuggingFace, reporter: Reporter) -> ExitCode | None:
-    assert item.path is not None
+class _Sites:
+    """Who gets which token: HF_TOKEN for HF_ENDPOINT, CIVITAI_TOKEN for Civitai only."""
+
+    def __init__(self, config: Config, hf: HuggingFace) -> None:
+        self.hf = hf
+        self.civitai_url = config.civitai_url
+        civitai = config.secret("CIVITAI_TOKEN")
+        self.tokens = {**hf.tokens, **({config.civitai_url: civitai} if civitai else {})}
+
+    def missing_secret(self, item: _Missing, reporter: Reporter) -> ExitCode:
+        """Report the secret a refused download needs."""
+        filename = item.requirement.filename
+        if token_for(item.url, {self.civitai_url: "-"}) is not None:
+            had = self.civitai_url in self.tokens
+            reporter.item(
+                "MISSING_SECRET",
+                "CIVITAI_TOKEN",
+                file=filename,
+                url=item.url,
+                fix="CIVITAI_TOKEN in .env has no access to it"
+                if had
+                else "put CIVITAI_TOKEN=<your Civitai API key> in .env",
+            )
+            return ExitCode.MISSING_SECRET
+        licence = item.entry.get("gated") or self.hf.licence_page(item.url)
+        item.entry["gated"] = licence
+        reporter.item("MISSING_SECRET", "HF_TOKEN", file=filename, url=str(licence))
+        return ExitCode.MISSING_SECRET
+
+
+def _fetch(item: _Missing, dest: Path, sites: _Sites, reporter: Reporter) -> Downloaded | ExitCode:
     filename = item.requirement.filename
     try:
-        landed = download(item.url, item.path, sha256=item.sha256, size=item.size, tokens=hf.tokens)
+        return download(item.url, dest, sha256=item.sha256, size=item.size, tokens=sites.tokens)
     except HashMismatch as mismatch:
         reporter.item(
             "HASH_MISMATCH",
@@ -502,13 +522,18 @@ def _download(item: _Missing, hf: HuggingFace, reporter: Reporter) -> ExitCode |
         )
         return ExitCode.ERROR
     except AuthRequired:
-        licence = item.entry.get("gated") or hf.licence_page(item.url)
-        item.entry["gated"] = licence
-        reporter.item("MISSING_SECRET", "HF_TOKEN", file=filename, url=str(licence))
-        return ExitCode.MISSING_SECRET
+        return sites.missing_secret(item, reporter)
     except DownloadError as error:
         reporter.item("DOWNLOAD_FAILED", filename, url=item.url, detail=str(error))
         return ExitCode.ERROR
+
+
+def _download(item: _Missing, sites: _Sites, reporter: Reporter) -> ExitCode | None:
+    assert item.path is not None
+    filename = item.requirement.filename
+    landed = _fetch(item, item.path, sites, reporter)
+    if isinstance(landed, ExitCode):
+        return landed
     # Without a known hash the one computed before the move is recorded, so later
     # installs (`--from-manifest`, `--verify-existing`) are verified against it.
     item.sha256 = landed.sha256
