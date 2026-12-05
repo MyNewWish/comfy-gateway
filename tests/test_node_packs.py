@@ -185,6 +185,29 @@ def test_torch_family_requirements_are_never_installed(
     ]
 
 
+def test_dependencies_cannot_replace_the_installed_torch_family(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy_python: FakePython,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # e.g. opencv-python's dependencies could otherwise pull in another torch build.
+    fake_comfy_python.installed(
+        {"torch": "2.5.1+cu124", "torchvision": "0.20.1+cu124", "numpy": "2.1.0"}
+    )
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+
+    code = main(["setup", str(fancy_source(tmp_path))])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    [call] = fake_comfy_python.calls
+    assert "-c" in call["argv"]
+    assert fake_comfy_python.constraints == ["torch==2.5.1+cu124", "torchvision==0.20.1+cu124"]
+
+
 def test_an_existing_pack_folder_is_left_untouched_and_loaded_by_a_restart(
     project: Path,
     fancy_pack: None,

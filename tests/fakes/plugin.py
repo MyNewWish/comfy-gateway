@@ -297,8 +297,28 @@ class FakePython:
             if line.strip()
         ]
 
+    @property
+    def constraints(self) -> list[str]:
+        """Every constraint line (`-c` file) pip was given, across calls."""
+        return [
+            line.strip()
+            for call in self.calls
+            for text in call.get("constraints", {}).values()
+            for line in text.splitlines()
+            if line.strip()
+        ]
+
+    def installed(self, packages: dict[str, str]) -> None:
+        """The packages (name -> version) `pip list` reports as installed."""
+        self._update(installed=packages)
+
     def fail(self, stderr: str = "ERROR: No matching distribution found") -> None:
-        self.state_file.write_text(json.dumps({"exit_code": 1, "stderr": stderr}))
+        self._update(exit_code=1, stderr=stderr)
+
+    def _update(self, **values: Any) -> None:
+        state = json.loads(self.state_file.read_text()) if self.state_file.exists() else {}
+        state.update(values)
+        self.state_file.write_text(json.dumps(state))
 
 
 @pytest.fixture

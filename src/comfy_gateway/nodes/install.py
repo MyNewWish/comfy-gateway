@@ -8,11 +8,14 @@
 - `requirements.txt` is installed with ComfyUI's own Python (`COMFY_PYTHON -m pip
   install -r`), minus the torch family: ComfyUI's torch build matches its CUDA, and
   a pack pinning another one would break it. Nested `-r` / `-c` files are skipped.
+  pip also gets a constraints file pinning the torch-family packages installed
+  in that Python, so no dependency can upgrade or replace them either.
 - Nothing in the pack is run by the gateway (no `install.py`).
 """
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -20,6 +23,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Any, cast
 
 from comfy_gateway.fetcher import DownloadError, download
 
@@ -124,26 +128,68 @@ def unpack_pack(url: str, target: Path, work: Path) -> dict[str, bytes]:
     return extra
 
 
+def installed_torch_family(python: Path) -> dict[str, str]:
+    """The torch-family packages in ComfyUI's Python, name -> version (`pip list`)."""
+    command = [str(python), "-m", "pip", "list", "--format=json", "--disable-pip-version-check"]
+    result = _run(python, command, timeout=120.0)
+    if result.returncode != 0:
+        raise InstallError(f"cannot list the packages of {python}: {_last_words(result)}")
+    try:
+        listed: Any = json.loads(result.stdout or "[]")
+    except json.JSONDecodeError as error:
+        raise InstallError(f"cannot read `pip list` of {python}") from error
+    found: dict[str, str] = {}
+    for item in cast(list[Any], listed) if isinstance(listed, list) else []:
+        if not isinstance(item, dict):
+            continue
+        package = cast(dict[str, Any], item)
+        name, version = package.get("name"), package.get("version")
+        if isinstance(name, str) and isinstance(version, str) and normalize(name) in TORCH_FAMILY:
+            found[name] = version
+    return found
+
+
 def pip_install(python: Path, lines: list[str], log: Path) -> None:
-    """`python -m pip install -r <lines>`; raises InstallError with pip's last words."""
+    """`python -m pip install -r <lines> -c <installed torch family>`.
+
+    The constraints pin every torch-family package ComfyUI's Python has at its
+    installed version, so no dependency of a requirement can upgrade or replace
+    it. Raises InstallError with pip's last words.
+    """
+    pinned = installed_torch_family(python)
     with tempfile.TemporaryDirectory(prefix="cg-pip-") as tmp:
         requirements = Path(tmp) / "requirements.txt"
         requirements.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        command = [str(python), "-m", "pip", "install", "-r", str(requirements)]
-        try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                timeout=PIP_TIMEOUT,
-                check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        except (OSError, subprocess.SubprocessError) as error:
-            raise InstallError(f"cannot run {python}: {error}") from error
+        constraints = Path(tmp) / "constraints.txt"
+        constraints.write_text(
+            "".join(f"{name}=={version}\n" for name, version in sorted(pinned.items())),
+            encoding="utf-8",
+        )
+        command = [
+            str(python),
+            *("-m", "pip", "install", "-r", str(requirements), "-c", str(constraints)),
+        ]
+        result = _run(python, command, timeout=PIP_TIMEOUT)
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8") as out:
         out.write(f"$ {' '.join(command)}\n{result.stdout}{result.stderr}\n")
     if result.returncode != 0:
-        last = (result.stderr or result.stdout).strip().splitlines()[-1:] or ["no output"]
-        raise InstallError(f"pip failed ({result.returncode}): {last[0]}")
+        raise InstallError(f"pip failed ({result.returncode}): {_last_words(result)}")
+
+
+def _run(python: Path, command: list[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise InstallError(f"cannot run {python}: {error}") from error
+
+
+def _last_words(result: subprocess.CompletedProcess[str]) -> str:
+    return ((result.stderr or result.stdout).strip().splitlines()[-1:] or ["no output"])[0]
