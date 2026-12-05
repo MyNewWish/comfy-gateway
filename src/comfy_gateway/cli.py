@@ -12,6 +12,7 @@ from pathlib import Path
 from comfy_gateway import __version__
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
+from comfy_gateway.validate_cmd import validate_workflows
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -41,6 +42,15 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="copy the gateway source into the Project folder instead of pinning a commit",
     )
+
+    validate = commands.add_parser(
+        "validate",
+        parents=[common],
+        help="check Workflow Mappings against ComfyUI's node definitions",
+        description="Check each Workflow's Mapping against its graph and the running "
+        "ComfyUI's node definitions.",
+    )
+    validate.add_argument("workflows", nargs="*", help="Workflow ids (default: all)")
     return parser
 
 
@@ -55,4 +65,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "init":
         code = init_project(args.dir, data_dir=args.data_dir, vendor=args.vendor, reporter=reporter)
         return reporter.finish(code)
+    if args.command == "validate":
+        return reporter.finish(validate_workflows(args.workflows, reporter=reporter))
     parser.error(f"unknown command {args.command}")
