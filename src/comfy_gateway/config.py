@@ -63,6 +63,8 @@ class Config:
     """`CG_PORT`: the port `cg serve` listens on."""
     comfy_autostart: bool = True
     """`COMFY_AUTOSTART`: `cg serve` launches a local ComfyUI that is down (`false` turns off)."""
+    mcp_tools: str = "generic"
+    """`MCP_TOOLS`: `generic` (list/describe/run tools) or `per_workflow` (a tool per Workflow)."""
 
     @classmethod
     def load(cls, project_dir: Path | None = None) -> Config:
@@ -97,6 +99,9 @@ class Config:
                 f"CG_COMFY_PORTS must be comma-separated port numbers: {ports}"
             ) from None
         serve_port = get("CG_PORT")
+        mcp_tools = (get("MCP_TOOLS") or "generic").lower()
+        if mcp_tools not in ("generic", "per_workflow"):
+            raise ConfigError(f"MCP_TOOLS must be generic or per_workflow: {mcp_tools}")
         if serve_port is not None and not serve_port.isdigit():
             raise ConfigError(f"CG_PORT must be a port number: {serve_port}")
         return cls(
@@ -125,6 +130,7 @@ class Config:
             serve_port=int(serve_port) if serve_port else DEFAULT_SERVE_PORT,
             comfy_autostart=(get("COMFY_AUTOSTART") or "true").lower()
             not in ("false", "0", "no", "off"),
+            mcp_tools=mcp_tools,
         )
 
     def secret(self, name: str) -> str | None:
