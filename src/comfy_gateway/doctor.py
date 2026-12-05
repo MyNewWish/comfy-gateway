@@ -9,14 +9,19 @@ a search replaces the install they describe.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
+from comfy_gateway import portable
 from comfy_gateway.comfy_client import Health, State, health, scan_ports
 from comfy_gateway.config import REMOTE_DISABLED, Config, ConfigError, save_settings
+from comfy_gateway.fetcher import DownloadError, HashMismatch
 from comfy_gateway.host import (
     DEFAULT_PORT,
     Gpu,
     Install,
+    SearchPlaces,
+    UnpackError,
     discover,
     probe_gpus,
     search_places,
@@ -24,7 +29,14 @@ from comfy_gateway.host import (
 from comfy_gateway.output import ExitCode, Reporter
 
 
-def run_doctor(project_dir: Path | None, *, rediscover: bool, reporter: Reporter) -> ExitCode:
+def run_doctor(
+    project_dir: Path | None,
+    *,
+    rediscover: bool,
+    reporter: Reporter,
+    install_portable: bool = False,
+    dest: Path | None = None,
+) -> ExitCode:
     try:
         config = Config.load(project_dir)
     except ConfigError as error:
@@ -51,13 +63,15 @@ def run_doctor(project_dir: Path | None, *, rediscover: bool, reporter: Reporter
 
     root_gone = config.comfy_root is None or not config.comfy_root.is_dir()
     search_install = rediscover or root_gone
-    installs = discover(search_places(config.discovery_roots))
+    places = search_places(config.discovery_roots)
+    installs = discover(places)
     for install in installs:
         reporter.item("FOUND", str(install.root), kind=install.kind)
     if search_install:
         chosen = installs[0] if installs else None
     else:
         chosen = next((i for i in installs if i.root == config.comfy_root), None)
+    gpus = probe_gpus()
     if search_install and chosen is None:
         reporter.item(
             "NOT_FOUND",
@@ -65,6 +79,19 @@ def run_doctor(project_dir: Path | None, *, rediscover: bool, reporter: Reporter
             note="no ComfyUI install found; set COMFY_ROOT, COMFY_PYTHON and COMFY_LAUNCHER "
             "in .env by hand",
         )
+        portable = _offer_portable(
+            config, gpus, places.folders, install=install_portable, dest=dest, reporter=reporter
+        )
+        if isinstance(portable, ExitCode):
+            return portable
+        if portable is not None:
+            # found the way any install is, also when --dest put it outside the search places
+            where = SearchPlaces((portable.parent.parent, *places.folders), places.homes)
+            chosen = next((i for i in discover(where) if i.root == portable), None)
+            if chosen is not None:
+                reporter.item("FOUND", str(chosen.root), kind=chosen.kind)
+    elif install_portable:
+        reporter.item("SKIPPED", "portable", reason="a ComfyUI install was already found")
 
     if url is None:
         url = (
@@ -79,8 +106,92 @@ def run_doctor(project_dir: Path | None, *, rediscover: bool, reporter: Reporter
 
     status = probe(url)
     _report_health(url, status, reporter)
-    _report_gpus(probe_gpus(), reporter)
+    _report_gpus(gpus, reporter)
     return ExitCode.COMFY_DOWN if status.state is State.DOWN else ExitCode.OK
+
+
+INSTALL_BY_HAND = (
+    "automatic install is Windows-only; install the ComfyUI Desktop app "
+    "(https://www.comfy.org/download) or follow ComfyUI's manual install "
+    "(https://github.com/comfyanonymous/ComfyUI#manual-install-windows-linux), "
+    "then run `cg doctor` again"
+)
+CONFIRM_COMMAND = "cg doctor --install-portable"
+
+
+def _offer_portable(
+    config: Config,
+    gpus: list[Gpu],
+    candidates: tuple[Path, ...],
+    *,
+    install: bool,
+    dest: Path | None,
+    reporter: Reporter,
+) -> Path | ExitCode | None:
+    """Offer the portable build; install it only if the user confirmed.
+
+    Confirmation is `--install-portable`, or a yes typed at the prompt when stdin is
+    a terminal. Returns the new ComfyUI root, None when nothing was installed, or the
+    exit code of a failed install.
+    """
+    if sys.platform != "win32":
+        reporter.item("INSTALL_HINT", "comfyui", note=INSTALL_BY_HAND)
+        return None
+    gpu = gpus[0] if gpus else None
+    try:
+        offer = portable.plan(config.github_api_url, gpu, list(candidates), dest)
+    except portable.PortableError as error:
+        reporter.item("WARN", "portable", reason=str(error))
+        return ExitCode.ERROR if install else None
+    build = offer.build
+    reporter.item(
+        "OFFER",
+        "portable",
+        asset=build.name,
+        version=offer.version,
+        size_gb=portable.gb(build.size),
+        sha256=build.sha256 or "",
+        dest=str(offer.folder),
+        free_gb=portable.gb(offer.free),
+        needed_gb=portable.gb(offer.needed),
+        url=build.url,
+        confirm=CONFIRM_COMMAND,
+    )
+    warning = portable.driver_warning(build, gpu)
+    if warning:
+        reporter.item("WARN", "driver", reason=warning)
+    if not (install or _confirmed(offer)):
+        return None
+    try:
+        folder = portable.install(offer)
+    except HashMismatch as error:
+        reporter.item(
+            "HASH_MISMATCH",
+            build.name,
+            expected=error.expected,
+            actual=error.actual,
+            note="download deleted; nothing was unpacked",
+        )
+        return ExitCode.ERROR
+    except (portable.PortableError, DownloadError, UnpackError, OSError) as error:
+        reporter.item("ERROR", "portable", message=str(error))
+        return ExitCode.ERROR
+    reporter.item("INSTALLED", str(folder), asset=build.name, sha256=build.sha256 or "")
+    return folder / "ComfyUI"
+
+
+def _confirmed(offer: portable.Offer) -> bool:
+    """Ask at the terminal; without one, nothing is installed."""
+    if not sys.stdin.isatty():
+        return False
+    print(
+        f"Download {offer.build.name} ({portable.gb(offer.build.size)} GB) and unpack it "
+        f"into {offer.folder}? [y/N] ",
+        end="",
+        file=sys.stderr,
+        flush=True,
+    )
+    return sys.stdin.readline().strip().lower() in ("y", "yes")
 
 
 def _remote_doctor(url: str, reporter: Reporter) -> ExitCode:

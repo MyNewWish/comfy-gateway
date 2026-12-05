@@ -6,6 +6,7 @@
 - `fake_comfy`: a fake ComfyUI already running; stopped at teardown.
 - `fake_nvidia_smi`: a fake `nvidia-smi` first on PATH.
 - `fake_git`: a fake `git` first on PATH, describing the gateway's own checkout.
+- `fake_7z`: a fake `7z` first on PATH that unpacks the zip files tests use as `.7z` archives.
 - `project_dir`: a Project folder whose `.env` points at the fakes that a test also requests.
 """
 
@@ -33,6 +34,7 @@ from fakes import comfy as comfy_module
 from fakes import git as git_module
 from fakes import internet as internet_module
 from fakes import nvidia_smi as nvidia_smi_module
+from fakes import sevenzip as sevenzip_module
 from fakes.internet import FakeInternet
 
 FAKES_DIR = Path(__file__).parent
@@ -237,6 +239,31 @@ def fake_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     return fake
 
 
+@dataclass
+class Fake7z:
+    log: Path
+
+    @property
+    def calls(self) -> list[list[str]]:
+        lines = self.log.read_text().splitlines() if self.log.exists() else []
+        return [json.loads(line) for line in lines]
+
+
+@pytest.fixture
+def fake_7z(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fake7z:
+    bin_dir = tmp_path / "fake-7z-bin"
+    bin_dir.mkdir()
+    log = bin_dir / "7z.log"
+    script = sevenzip_module.__file__
+    write_script(
+        bin_dir / "7z",
+        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{log}" "$@"\n',
+        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{log}" %*\r\n',
+    )
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    return Fake7z(log)
+
+
 @pytest.fixture
 def project_dir(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     """A minimal Project folder whose `.env` points at whichever fakes the test uses."""
@@ -244,10 +271,17 @@ def project_dir(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     project.mkdir()
     (project / "workflows").mkdir()
     # The port scan never reaches a real ComfyUI: only the fake's port, or one nobody uses.
+    # Outside services point at a port nobody listens on unless the test uses the fake internet.
+    nowhere = f"http://127.0.0.1:{free_port()}"
     env = {
         "CG_DATA_DIR": "data",
         "CG_DISCOVERY_ROOTS": str(tmp_path / "discovery"),
         "CG_COMFY_PORTS": str(free_port()),
+        "HF_ENDPOINT": f"{nowhere}/hf",
+        "CG_GITHUB_URL": f"{nowhere}/github",
+        "CG_GITHUB_API_URL": f"{nowhere}/github-api",
+        "CG_MANAGER_DB_URL": f"{nowhere}/manager",
+        "CG_REGISTRY_URL": f"{nowhere}/registry",
     }
     if "fake_internet" in request.fixturenames:
         env.update(request.getfixturevalue("fake_internet").env())

@@ -78,6 +78,39 @@ def probe_gpus() -> list[Gpu]:
     return gpus
 
 
+class UnpackError(Exception):
+    """An archive could not be unpacked; the message says why."""
+
+
+def unpack_archive(archive: Path, into: Path) -> None:
+    """Unpack a `.7z` with 7-Zip, else with the `tar` (libarchive) Windows ships."""
+    seven = shutil.which("7z") or shutil.which("7za")
+    if seven is None and sys.platform == "win32":
+        programs = [os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)")]
+        found = [Path(p) / "7-Zip" / "7z.exe" for p in programs if p]
+        seven = next((str(p) for p in found if p.is_file()), None)
+    if seven is not None:
+        command = [seven, "x", "-y", f"-o{into}", str(archive)]
+    else:
+        tar = shutil.which("tar")
+        if tar is None:
+            raise UnpackError(f"neither 7-Zip nor tar found to unpack {archive.name}")
+        command = [tar, "-xf", str(archive), "-C", str(into)]
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except OSError as error:
+        raise UnpackError(f"cannot run {command[0]}: {error}") from None
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or ["no output"]
+        raise UnpackError(f"{Path(command[0]).name} failed on {archive.name}: {detail[0]}")
+
+
 def _children(folder: Path) -> list[Path]:
     try:
         return sorted(p for p in folder.iterdir() if p.is_dir())

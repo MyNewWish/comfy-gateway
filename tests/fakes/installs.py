@@ -6,10 +6,12 @@ what `cg doctor` should find: the ComfyUI root, its Python and its launcher.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
 import sys
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -87,3 +89,22 @@ def venv_checkout(discovery_root: Path, name: str = "ComfyUI") -> Install:
     script = "run_gpu.bat" if sys.platform == "win32" else "run_gpu.sh"
     launcher = _touch(folder / script)
     return Install(folder, python, launcher)
+
+
+PORTABLE_FOLDER = "ComfyUI_windows_portable"
+
+
+def portable_archive() -> bytes:
+    """A stand-in for the portable release's `.7z` (a zip; the fake `7z` unpacks it)."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for path in (
+            "ComfyUI/main.py",
+            "ComfyUI/models/checkpoints/put_checkpoints_here",
+            "python_embeded/python.exe",
+            "run_cpu.bat",
+            "run_nvidia_gpu.bat",
+            "README_VERY_IMPORTANT.txt",
+        ):
+            archive.writestr(f"{PORTABLE_FOLDER}/{path}", f"fake {path}\n" * 50)
+    return buffer.getvalue()

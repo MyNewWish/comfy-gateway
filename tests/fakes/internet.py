@@ -60,6 +60,30 @@ class GithubRepo:
 
 
 @dataclass
+class ReleaseAsset:
+    name: str
+    content: bytes
+    digest: bool = True
+    """List the asset's SHA-256 as GitHub does (`digest: "sha256:..."`)."""
+    corrupt: bool = False
+    """Serve different bytes than the listed SHA-256 (a tampered file)."""
+    cut_after: int | None = None
+    """Drop the connection after this many bytes, once (a broken download)."""
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.content).hexdigest()
+
+
+@dataclass
+class GithubRelease:
+    owner: str
+    name: str
+    tag: str
+    assets: dict[str, ReleaseAsset]
+
+
+@dataclass
 class RecordedRequest:
     method: str
     host: str
@@ -74,6 +98,7 @@ class FakeInternet:
     hf_token: str = "hf_fake_token"
     hf_files: dict[tuple[str, str], HfFile] = field(default_factory=dict)
     github: dict[tuple[str, str], GithubRepo] = field(default_factory=dict)
+    releases: dict[tuple[str, str], GithubRelease] = field(default_factory=dict)
     manager_node_map: dict[str, Any] = field(default_factory=dict)
     manager_node_list: dict[str, Any] = field(default_factory=lambda: {"custom_nodes": []})
     registry: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -103,6 +128,22 @@ class FakeInternet:
         repo = GithubRepo(owner, name, commit, encoded, **options)
         self.github[(owner, name)] = repo
         return repo
+
+    def github_release(
+        self, owner: str, name: str, tag: str, assets: dict[str, bytes], **options: Any
+    ) -> GithubRelease:
+        """Publish the latest release; `options` apply to every asset (corrupt, cut_after, ...)."""
+        release = GithubRelease(
+            owner, name, tag, {n: ReleaseAsset(n, c, **options) for n, c in assets.items()}
+        )
+        self.releases[(owner, name)] = release
+        return release
+
+    def release_asset_url(self, release: GithubRelease, asset: str) -> str:
+        return (
+            f"{self.url}/github/{release.owner}/{release.name}/releases/download/"
+            f"{release.tag}/{asset}"
+        )
 
     def manager_nodes(self, repo_url: str, classes: list[str], *, title: str = "") -> None:
         """List a Node pack in ComfyUI-Manager's DB as providing `classes`."""
@@ -320,6 +361,72 @@ def build_app(net: FakeInternet) -> web.Application:
                 "commit": {"committer": {"date": date}, "author": {"date": date}},
             }
         )
+
+    def github_release(request: web.Request) -> GithubRelease:
+        release = net.releases.get((request.match_info["owner"], request.match_info["repo"]))
+        if release is None:
+            raise web.HTTPNotFound()
+        return release
+
+    @routes.get("/github-api/repos/{owner}/{repo}/releases/latest")
+    async def latest_release(request: web.Request) -> web.Response:
+        release = github_release(request)
+        return web.json_response(
+            {
+                "tag_name": release.tag,
+                "html_url": f"https://github.com/{release.owner}/{release.name}/releases/tag/"
+                f"{release.tag}",
+                "assets": [
+                    {
+                        "name": asset.name,
+                        "size": len(asset.content),
+                        "digest": f"sha256:{asset.sha256}" if asset.digest else None,
+                        "browser_download_url": net.release_asset_url(release, asset.name),
+                    }
+                    for asset in release.assets.values()
+                ],
+            }
+        )
+
+    @routes.get("/github/{owner}/{repo}/releases/download/{tag}/{asset}")
+    async def release_download(request: web.Request) -> web.StreamResponse:
+        release = github_release(request)
+        asset = release.assets.get(request.match_info["asset"])
+        if asset is None or request.match_info["tag"] != release.tag:
+            raise web.HTTPNotFound()
+        content = bytes(b ^ 0xFF for b in asset.content) if asset.corrupt else asset.content
+        response, body = await ranged(request, content)
+        if asset.cut_after is not None and 0 < asset.cut_after - response_start(response) < len(
+            body
+        ):
+            await response.write(body[: asset.cut_after - response_start(response)])
+            asset.cut_after = None
+            assert request.transport is not None
+            request.transport.close()
+            return response
+        await response.write(body)
+        await response.write_eof()
+        return response
+
+    def response_start(response: web.StreamResponse) -> int:
+        content_range = response.headers.get("Content-Range", "bytes 0-")
+        return int(content_range.removeprefix("bytes ").split("-")[0])
+
+    async def ranged(request: web.Request, content: bytes) -> tuple[web.StreamResponse, bytes]:
+        """Start a 200 or 206 reply for the requested byte range of `content`."""
+        start, end, status = 0, len(content) - 1, 200
+        range_header = request.headers.get("Range")
+        if range_header and range_header.startswith("bytes="):
+            first, _, last = range_header[6:].partition("-")
+            start, status = int(first or 0), 206
+            end = int(last) if last else end
+        body = content[start : end + 1]
+        headers = {"Content-Length": str(len(body)), "Accept-Ranges": "bytes"}
+        if status == 206:
+            headers["Content-Range"] = f"bytes {start}-{end}/{len(content)}"
+        response = web.StreamResponse(status=status, headers=headers)
+        await response.prepare(request)
+        return response, body
 
     # ComfyUI-Manager DB
 

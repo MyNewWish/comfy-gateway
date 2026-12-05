@@ -63,6 +63,18 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="search again even if .env already names a working ComfyUI",
     )
+    doctor.add_argument(
+        "--install-portable",
+        action="store_true",
+        help="Windows, when no ComfyUI is found: download, verify and unpack the latest "
+        "portable build that `cg doctor` offered (this flag is your confirmation)",
+    )
+    doctor.add_argument(
+        "--dest",
+        type=Path,
+        help="the folder to unpack the portable build into (default: the drive with most "
+        "free space)",
+    )
 
     validate = commands.add_parser(
         "validate",
@@ -87,7 +99,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         code = init_project(args.dir, data_dir=args.data_dir, vendor=args.vendor, reporter=reporter)
         return reporter.finish(code)
     if args.command == "doctor":
-        code = run_doctor(args.project, rediscover=args.rediscover, reporter=reporter)
+        code = run_doctor(
+            args.project,
+            rediscover=args.rediscover,
+            reporter=reporter,
+            install_portable=args.install_portable,
+            dest=args.dest,
+        )
         return reporter.finish(code)
     if args.command == "validate":
         return reporter.finish(validate_workflows(args.workflows, reporter=reporter))
