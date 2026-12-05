@@ -3,7 +3,7 @@
 One aiohttp server runs in a background thread. Each service lives under its own
 path prefix, and `FakeInternet.env()` gives the `.env` overrides that point
 Config at them. Tests add content (`hf_file`, `github_repo`, `manager_nodes`,
-`registry_node`) and read `requests` to see what the gateway sent.
+`registry_node`, `pypi_package`) and read `requests` to see what the gateway sent.
 
 Hugging Face downloads redirect to a "CDN" on a different host name
 (`localhost` instead of `127.0.0.1`), so tests can check that tokens are not
@@ -102,6 +102,7 @@ class FakeInternet:
     manager_node_map: dict[str, Any] = field(default_factory=dict)
     manager_node_list: dict[str, Any] = field(default_factory=lambda: {"custom_nodes": []})
     registry: dict[str, dict[str, Any]] = field(default_factory=dict)
+    pypi: set[str] = field(default_factory=set)
     requests: list[RecordedRequest] = field(default_factory=list)
 
     def env(self) -> dict[str, str]:
@@ -111,6 +112,7 @@ class FakeInternet:
             "CG_GITHUB_API_URL": f"{self.url}/github-api",
             "CG_MANAGER_DB_URL": f"{self.url}/manager",
             "CG_REGISTRY_URL": f"{self.url}/registry",
+            "CG_PYPI_URL": f"{self.url}/pypi-site",
         }
 
     def hf_file(self, repo: str, path: str, content: bytes, **options: Any) -> HfFile:
@@ -161,6 +163,10 @@ class FakeInternet:
 
     def registry_node(self, node_id: str, **info: Any) -> None:
         self.registry[node_id] = {"id": node_id, **info}
+
+    def pypi_package(self, *names: str) -> None:
+        """Publish packages on the fake PyPI (any other name is unknown there)."""
+        self.pypi.update(n.lower() for n in names)
 
     def requests_to(self, prefix: str) -> list[RecordedRequest]:
         return [r for r in self.requests if r.path.startswith(prefix)]
@@ -461,6 +467,15 @@ def build_app(net: FakeInternet) -> web.Application:
         if node is None:
             raise web.HTTPNotFound()
         return web.json_response(node.get("versions", []))
+
+    # PyPI
+
+    @routes.get("/pypi-site/pypi/{name}/json")
+    async def pypi_project(request: web.Request) -> web.Response:
+        name = request.match_info["name"].lower()
+        if name not in net.pypi:
+            raise web.HTTPNotFound()
+        return web.json_response({"info": {"name": name}, "releases": {"1.0": []}})
 
     app = web.Application(middlewares=[record])
     app.add_routes(routes)

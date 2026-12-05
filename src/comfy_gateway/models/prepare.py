@@ -10,7 +10,15 @@ For each model file the graph loads:
   (`CANDIDATE` lines and `CHOOSE`, never picked automatically), else `UNRESOLVED`;
   size and SHA-256 come from the same places or Hugging Face's LFS metadata;
   a gated file without access stops with `MISSING_SECRET HF_TOKEN`;
-  a pickle-format file needs an Approval pinned to its SHA-256 (`NEEDS_APPROVAL`).
+  a pickle-format file needs an Approval pinned to its SHA-256: without one,
+  safetensors/gguf files of the same name in its Hugging Face repo are offered
+  first (`ALTERNATIVE`), Hugging Face's scan status is shown (`HF_SCAN`), and the
+  file is downloaded into quarantine (`<Data>/quarantine/<sha256>/`), scanned
+  with picklescan (`GLOBAL` lines, `VERDICT`, report in `<Data>/reports/models/`)
+  and stays there until a yes at the terminal or `cg approve <file>@<sha256>`
+  (`NEEDS_APPROVAL`, exit 5); an approved file is moved out (`RELEASED`).
+  A URL to the same model in another format (`--model x.ckpt=<...>/x.safetensors`)
+  lands under that file's name and the graph is rewritten to it.
 
 Then `MISSING_MODEL` lines, `PLAN` (count, bytes, free space), `VRAM` (rating
 against the GPU), and only with confirmation (`--yes` or `y` at a terminal)
@@ -25,9 +33,9 @@ import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, TextIO, cast
+from typing import Any, TextIO
 
-from comfy_gateway import host
+from comfy_gateway import host, trust
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
 from comfy_gateway.config import REMOTE_DISABLED, Config
 from comfy_gateway.fetcher import AuthRequired, DownloadError, HashMismatch, download, file_sha256
@@ -35,6 +43,8 @@ from comfy_gateway.manifest import Manifest
 from comfy_gateway.models.catalog import Catalog, CatalogEntry, basename
 from comfy_gateway.models.hf import Gated, HuggingFace
 from comfy_gateway.models.resolve import (
+    MODEL_EXTENSIONS,
+    PICKLE_EXTENSIONS,
     Requirement,
     combo_options,
     match,
@@ -65,6 +75,16 @@ class _Missing:
     sha256: str | None
     size: int | None
     path: Path | None = None
+    name: str = ""
+    """The file name it lands as (the Source's, or an alternative's with another extension)."""
+    hf_scan: str | None = None
+    """Set for a pickle file without Approval: it goes to quarantine and gets a Trust report."""
+    quarantined: Path | None = None
+    """The file already waiting in quarantine with the expected SHA-256."""
+
+    @property
+    def needs_download(self) -> bool:
+        return self.quarantined is None
 
 
 @dataclass
@@ -115,6 +135,9 @@ def prepare_models(
         known = catalog.find(requirement.filename)
         _fill(entry, known, requirement.folder_hint(graph))
         present = match(requirement.filename, requirement.options, known)
+        landing = _landing_name(requirement.filename, entry.get("url"))
+        if present is None and landing != requirement.filename:
+            present = match(landing, requirement.options, None)
         if present is not None:
             if present != requirement.filename or any(
                 graph[n]["inputs"][i] != present for n, i in requirement.binds
@@ -135,7 +158,9 @@ def prepare_models(
                     blocks.add(ExitCode.ERROR)
             total_known += _int(entry.get("size"))
             continue
-        item = _resolve_missing(requirement, entry, known, hf, workflow_id, reporter, blocks)
+        item = _resolve_missing(
+            requirement, entry, known, hf, workflow_id, reporter, blocks, config
+        )
         if item is not None:
             missing.append(item)
             total_known += item.size or 0
@@ -148,7 +173,7 @@ def prepare_models(
             fields["sha256"] = item.sha256
         reporter.item("MISSING_MODEL", item.requirement.filename, **fields)
 
-    download_bytes = sum(item.size or 0 for item in missing)
+    download_bytes = sum(item.size or 0 for item in missing if item.needs_download)
     if missing:
         free = None if config.comfy_is_remote else _free_space(folders, missing)
         plan = {"models": str(len(missing)), "bytes": str(download_bytes)}
@@ -168,7 +193,7 @@ def prepare_models(
         reporter.item("REMOTE", config.comfy_url or "-", disabled="download", note=REMOTE_DISABLED)
         return Prepared(ExitCode.ERROR, node_defs)
     for item in missing:
-        item.path = folders.target(item.dest, item.requirement.filename)
+        item.path = folders.target(item.dest, item.name)
         if item.path is None:
             reporter.item(
                 "NO_MODELS_DIR",
@@ -177,15 +202,29 @@ def prepare_models(
                 detail="ComfyUI does not report its model folders; set COMFY_ROOT in .env",
             )
             return Prepared(ExitCode.ERROR, node_defs)
-    if not yes and not _ask(len(missing), download_bytes, stdin or sys.stdin):
-        reporter.item("CONFIRM", workflow_id, download=str(len(missing)), confirm=confirm)
+    downloads = [item for item in missing if item.needs_download]
+    if downloads and not yes and not _ask(len(downloads), download_bytes, stdin or sys.stdin):
+        reporter.item("CONFIRM", workflow_id, download=str(len(downloads)), confirm=confirm)
         return Prepared(ExitCode.NEEDS_CONFIRMATION, node_defs)
 
+    landed: list[_Missing] = []
     for item in missing:
         assert item.path is not None
-        code = _download(item, hf, reporter)
+        if item.hf_scan is None and item.quarantined is not None:
+            code = _release(item, reporter)
+        elif item.hf_scan is None:
+            code = _download(item, hf, reporter)
+        else:
+            code = _quarantine(item, config, hf, reporter, stdin)
+        if code == ExitCode.NEEDS_APPROVAL:
+            blocks.add(code)
+            continue
         if code is not None:
             return Prepared(code, node_defs)
+        landed.append(item)
+    if (code := blocks.code) is not None:
+        return Prepared(code, node_defs)
+    missing = landed
 
     try:
         node_defs = comfy.object_info()
@@ -195,7 +234,7 @@ def prepare_models(
     for item in missing:
         requirement = item.requirement
         options = [o for n, i in requirement.binds for o in _options(node_defs, graph, n, i)]
-        present = match(requirement.filename, options, None)
+        present = match(item.name, options, None)
         if present is None:
             reporter.item(
                 "NOT_LISTED",
@@ -239,6 +278,7 @@ def _resolve_missing(
     workflow_id: str,
     reporter: Reporter,
     blocks: _Blocks,
+    config: Config,
 ) -> _Missing | None:
     filename = requirement.filename
     dest = entry.get("dest")
@@ -303,24 +343,146 @@ def _resolve_missing(
             entry.setdefault("sha256", info.sha256)
     sha256 = entry.get("sha256") if isinstance(entry.get("sha256"), str) else None
     size = entry.get("size") if isinstance(entry.get("size"), int) else None
-    if requirement.is_pickle and not _approved(entry, sha256):
+    item = _Missing(requirement, entry, dest, url, sha256, size)
+    item.name = _landing_name(filename, url)
+    if not item.name.lower().endswith(PICKLE_EXTENSIONS):
+        return item
+    waiting = trust.quarantined(config, filename, sha256) if sha256 else None
+    if waiting is not None and waiting.is_file():
+        item.quarantined = waiting
+    if trust.model_approved(entry):
+        return item  # downloaded (or taken from quarantine) against the approved SHA-256
+    # A pickle without Approval: offer safer formats first, then quarantine and scan it.
+    item.hf_scan = "unknown"
+    if hf.owns(url):
+        for alt in trust.hf_alternatives(hf, url):
+            fields = {"url": alt.url}
+            if alt.size is not None:
+                fields["size"] = str(alt.size)
+            if alt.sha256:
+                fields["sha256"] = alt.sha256
+            fields["fix"] = f"cg setup <source> --model {filename}={alt.url}"
+            reporter.item("ALTERNATIVE", filename, **fields)
+        item.hf_scan = trust.hf_scan_status(hf, url)
+        reporter.item("HF_SCAN", filename, status=item.hf_scan)
+    return item
+
+
+def _landing_name(filename: str, url: Any) -> str:
+    """The Source's file name, or, for a URL to the same model in another format
+    (`--model x.ckpt=<...>/x.safetensors`), that name with the URL's extension."""
+    if not isinstance(url, str):
+        return filename
+    remote = basename(url.split("?", 1)[0])
+    remote_ext = remote.rsplit(".", 1)[-1].lower() if "." in remote else ""
+    own_ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if remote_ext == own_ext or not f".{remote_ext}".endswith(MODEL_EXTENSIONS):
+        return filename
+    folder = filename.replace("\\", "/").rpartition("/")[0]
+    return f"{folder}/{remote}" if folder else remote
+
+
+def _quarantine(
+    item: _Missing,
+    config: Config,
+    hf: HuggingFace,
+    reporter: Reporter,
+    stdin: TextIO | None,
+) -> ExitCode | None:
+    """Download a pickle file into quarantine, scan it and report; release it on a typed yes."""
+    filename = item.requirement.filename
+    if item.quarantined is None:
+        incoming = trust.quarantine_dir(config) / "incoming" / basename(filename)
+        try:
+            download(item.url, incoming, sha256=item.sha256, size=item.size, tokens=hf.tokens)
+        except HashMismatch as mismatch:
+            reporter.item(
+                "HASH_MISMATCH",
+                filename,
+                url=item.url,
+                expected=mismatch.expected,
+                actual=mismatch.actual,
+            )
+            return ExitCode.ERROR
+        except AuthRequired:
+            licence = item.entry.get("gated") or hf.licence_page(item.url)
+            item.entry["gated"] = licence
+            reporter.item("MISSING_SECRET", "HF_TOKEN", file=filename, url=str(licence))
+            return ExitCode.MISSING_SECRET
+        except DownloadError as error:
+            reporter.item("DOWNLOAD_FAILED", filename, url=item.url, detail=str(error))
+            return ExitCode.ERROR
+        item.sha256 = item.sha256 or file_sha256(incoming)
+        item.entry["sha256"] = item.sha256
+        item.entry.setdefault("size", incoming.stat().st_size)
+        item.quarantined = trust.quarantined(config, filename, item.sha256)
+        item.quarantined.parent.mkdir(parents=True, exist_ok=True)
+        incoming.replace(item.quarantined)
         reporter.item(
-            "NEEDS_APPROVAL",
+            "DOWNLOADED",
             filename,
-            reason="pickle",
-            sha256=sha256 or "?",
-            detail="pickle-format files can run code; they need a Trust report and Approval",
+            path=item.quarantined.as_posix(),
+            sha256=item.sha256,
+            size=str(item.quarantined.stat().st_size),
+            quarantine="yes",
         )
-        blocks.add(ExitCode.NEEDS_APPROVAL)
-        return None
-    return _Missing(requirement, entry, dest, url, sha256, size)
+    assert item.sha256 is not None
+    report = trust.inspect_pickle(
+        config,
+        filename,
+        item.quarantined,
+        item.sha256,
+        url=item.url,
+        hf_scan=item.hf_scan or "unknown",
+    )
+    for found in report.globals:
+        reporter.item(
+            "GLOBAL",
+            filename,
+            **{"import": f"{found['module']}.{found['name']}", "safety": found["safety"]},
+        )
+    if report.scan_error:
+        reporter.item("SCAN_ERROR", filename, detail="picklescan could not read the file")
+    reporter.item(
+        "VERDICT", filename, sha256=item.sha256, verdict=report.verdict, report=report.report
+    )
+    if trust.ask(
+        f"Approve {filename} (sha256 {item.sha256}, verdict {report.verdict}) and move it "
+        "into ComfyUI's models folder?",
+        stdin,
+    ):
+        trust.approve_model(item.entry, report.verdict)
+        reporter.item("APPROVED", filename, sha256=item.sha256, verdict=report.verdict)
+        return _release(item, reporter)
+    reporter.item(
+        "NEEDS_APPROVAL",
+        filename,
+        reason="pickle",
+        sha256=item.sha256,
+        verdict=report.verdict,
+        report=report.report,
+        fix=f"review the report, then: cg approve {filename}@{item.sha256}",
+    )
+    return ExitCode.NEEDS_APPROVAL
 
 
-def _approved(entry: dict[str, Any], sha256: str | None) -> bool:
-    approval: Any = entry.get("approval")
-    if not isinstance(approval, dict) or sha256 is None:
-        return False
-    return cast(dict[str, Any], approval).get("sha256") == sha256
+def _release(item: _Missing, reporter: Reporter) -> ExitCode | None:
+    """Move an approved file out of quarantine into the models folder, hash checked again."""
+    assert item.quarantined is not None and item.path is not None
+    actual = file_sha256(item.quarantined)
+    if actual != item.sha256:
+        reporter.item(
+            "HASH_MISMATCH",
+            item.requirement.filename,
+            path=item.quarantined.as_posix(),
+            expected=str(item.sha256),
+            actual=actual,
+        )
+        return ExitCode.ERROR
+    item.path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(item.quarantined), str(item.path))
+    reporter.item("RELEASED", item.requirement.filename, sha256=actual, path=item.path.as_posix())
+    return None
 
 
 def _download(item: _Missing, hf: HuggingFace, reporter: Reporter) -> ExitCode | None:

@@ -430,7 +430,7 @@ def test_the_bundled_catalog_resolves_known_models_through_hf_endpoint(
     assert "sha256=67b0f4" in line
 
 
-def test_a_missing_pickle_model_is_not_downloaded_without_an_approval(
+def test_a_missing_pickle_model_never_reaches_the_models_folder_without_an_approval(
     project: Path,
     fake_comfy: FakeComfy,
     fake_internet: FakeInternet,
@@ -454,4 +454,4 @@ def test_a_missing_pickle_model_is_not_downloaded_without_an_approval(
     assert lines(out, "NEEDS_APPROVAL")[0].startswith(
         f"NEEDS_APPROVAL sd15.ckpt reason=pickle sha256={file.sha256} "
     )
-    assert not fake_internet.cdn_requests
+    assert not list((fake_comfy.root / "models").rglob("sd15.ckpt*"))

@@ -158,6 +158,10 @@ class HuggingFace:
                 )
         return candidates
 
+    def api(self, path: str) -> Any:
+        """JSON from `<endpoint><path>` (e.g. `/api/models/<repo>?securityStatus=1`), else None."""
+        return self._get(path)
+
     def _get(self, path: str) -> Any:
         request = urllib.request.Request(self.endpoint + path)
         authorize(request, self.tokens)

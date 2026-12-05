@@ -122,7 +122,12 @@ def setup_workflow(
         reporter.item("MODEL_LINK", link.filename, **fields)
         manifest.add_model_link(link)
     for filename, url in (model_urls or {}).items():
-        manifest.model(filename)["url"] = url
+        entry = manifest.model(filename)
+        if entry.get("url") != url:
+            # Another file: the old one's size, hash and Approval do not describe it.
+            for key in ("size", "sha256", "approval"):
+                entry.pop(key, None)
+        entry["url"] = url
     confirm = f"cg setup {spec}" + (f" --name {name}" if name else "") + " --yes"
     try:
         prepared = prepare_models(

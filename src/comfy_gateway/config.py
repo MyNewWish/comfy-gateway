@@ -27,6 +27,7 @@ DEFAULT_GITHUB_URL = "https://github.com"
 DEFAULT_GITHUB_API_URL = "https://api.github.com"
 DEFAULT_MANAGER_DB_URL = "https://raw.githubusercontent.com/ltdrdata/ComfyUI-Manager/main"
 DEFAULT_REGISTRY_URL = "https://api.comfy.org"
+DEFAULT_PYPI_URL = "https://pypi.org"
 COMFY_PORTS = (8188, 8000, 8189, 8190, 8001, 8288)
 """ComfyUI's default, the Desktop app's, and the next ones launchers (or a second copy) pick."""
 DEFAULT_SERVE_HOST = "127.0.0.1"
@@ -63,6 +64,8 @@ class Config:
     """`CG_PORT`: the port `cg serve` listens on."""
     comfy_autostart: bool = True
     """`COMFY_AUTOSTART`: `cg serve` launches a local ComfyUI that is down (`false` turns off)."""
+    pypi_url: str = DEFAULT_PYPI_URL
+    """`CG_PYPI_URL`: PyPI, asked whether a Node pack's requirements exist (Trust reports)."""
 
     @classmethod
     def load(cls, project_dir: Path | None = None) -> Config:
@@ -125,6 +128,7 @@ class Config:
             serve_port=int(serve_port) if serve_port else DEFAULT_SERVE_PORT,
             comfy_autostart=(get("COMFY_AUTOSTART") or "true").lower()
             not in ("false", "0", "no", "off"),
+            pypi_url=url("CG_PYPI_URL", DEFAULT_PYPI_URL),
         )
 
     def secret(self, name: str) -> str | None:

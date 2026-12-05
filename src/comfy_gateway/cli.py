@@ -16,6 +16,7 @@ from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
 from comfy_gateway.testrun_cmd import test_workflow
+from comfy_gateway.trust_cmd import approve, inspect_nodes
 from comfy_gateway.validate_cmd import validate_workflows
 
 
@@ -159,6 +160,35 @@ def _build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", help="the address to bind (default CG_HOST or 127.0.0.1)")
     serve.add_argument("--port", type=int, help="the port to listen on (default CG_PORT or 8100)")
 
+    nodes = commands.add_parser(
+        "nodes",
+        help="Node pack commands (inspect)",
+        description="Node pack commands.",
+    )
+    nodes_commands = nodes.add_subparsers(dest="nodes_command", metavar="<nodes command>")
+    inspect = nodes_commands.add_parser(
+        "inspect",
+        parents=[common],
+        help="print and save the Trust report of a Node pack at a commit",
+        description="Trust report of a Node pack: provenance, ComfyUI-Manager and Registry "
+        "listing and scan status, a static scan of its source at the commit (file:line "
+        "links) and requirements checks, with a low / review / high verdict. Saved in the "
+        "Data folder's reports/nodes/. Never approves anything by itself.",
+    )
+    inspect.add_argument(
+        "pack",
+        help="owner/name or a GitHub URL, optionally @<commit> (default: the current head)",
+    )
+
+    approve_parser = commands.add_parser(
+        "approve",
+        parents=[common],
+        help="approve a Node pack at a commit or a pickle model file at a SHA-256",
+        description="Record your Approval in the Manifests that pin this commit or SHA-256. "
+        "Needs the Trust report of exactly that commit / hash. Changing the pin voids it.",
+    )
+    approve_parser.add_argument("target", help="<pack>@<commit> or <file>@<sha256>")
+
     gc = commands.add_parser(
         "gc",
         parents=[common],
@@ -239,6 +269,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(
             serve(args.project, host=args.host, port=args.port, reporter=reporter)
         )
+    if args.command == "nodes":
+        if args.nodes_command != "inspect":
+            parser.error("cg nodes needs a command: inspect")
+        return reporter.finish(inspect_nodes(args.pack, reporter=reporter))
+    if args.command == "approve":
+        return reporter.finish(approve(args.target, reporter=reporter))
     if args.command == "gc":
         return reporter.finish(
             collect_garbage(args.older_than, dry_run=args.dry_run, reporter=reporter)

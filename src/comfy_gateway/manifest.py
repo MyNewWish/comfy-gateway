@@ -65,6 +65,15 @@ class Manifest:
         cast(list[Any], self.data["models"]).append(entry)
         return entry
 
+    @property
+    def node_packs(self) -> list[dict[str, Any]]:
+        """Node pack entries: `{repo, commit, approval?, ...}` (see `comfy_gateway.trust`)."""
+        value = self.data.get("node_packs")
+        if not isinstance(value, list):
+            value = []
+            self.data["node_packs"] = value
+        return [cast(dict[str, Any], p) for p in cast(list[Any], value) if isinstance(p, dict)]
+
     def set_source(self, spec: str) -> None:
         self.data["source"] = {"spec": spec}
 
