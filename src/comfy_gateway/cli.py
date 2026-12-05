@@ -14,6 +14,7 @@ from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
+from comfy_gateway.restart import RESTART_TIMEOUT, restart_command
 from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.trust_cmd import approve, inspect_nodes
@@ -128,6 +129,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "Manifests",
     )
     setup.add_argument(
+        "--force",
+        action="store_true",
+        help="restart ComfyUI after installing Node packs even while prompts are queued",
+    )
+    setup.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each test Job"
     )
 
@@ -178,6 +184,25 @@ def _build_parser() -> argparse.ArgumentParser:
     inspect.add_argument(
         "pack",
         help="owner/name or a GitHub URL, optionally @<commit> (default: the current head)",
+    )
+
+    restart = commands.add_parser(
+        "restart",
+        parents=[common],
+        help="restart the local ComfyUI (Manager reboot, else stop and relaunch)",
+        description="Restart the local ComfyUI: ComfyUI-Manager's reboot when it has one, "
+        "else stop the process on ComfyUI's port and run COMFY_LAUNCHER again; then wait "
+        "until it answers. Refused while any prompt is running or queued unless --force. "
+        "A ComfyUI that is down is started.",
+    )
+    restart.add_argument(
+        "--force", action="store_true", help="restart even while prompts are running or queued"
+    )
+    restart.add_argument(
+        "--timeout",
+        type=float,
+        default=RESTART_TIMEOUT,
+        help=f"seconds to wait for ComfyUI to answer (default {RESTART_TIMEOUT:.0f})",
     )
 
     approve_parser = commands.add_parser(
@@ -255,6 +280,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 reporter=reporter,
                 yes=args.yes,
                 verify_existing=args.verify_existing,
+                force=args.force,
             )
             return reporter.finish(code)
         if args.source is None:
@@ -273,6 +299,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             yes=args.yes,
             verify_existing=args.verify_existing,
             model_urls=model_urls,
+            force=args.force,
         )
         return reporter.finish(code)
     if args.command == "test":
@@ -289,6 +316,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.nodes_command != "inspect":
             parser.error("cg nodes needs a command: inspect")
         return reporter.finish(inspect_nodes(args.pack, reporter=reporter))
+    if args.command == "restart":
+        return reporter.finish(
+            restart_command(force=args.force, timeout=args.timeout, reporter=reporter)
+        )
     if args.command == "approve":
         return reporter.finish(approve(args.target, reporter=reporter))
     if args.command == "mcp":

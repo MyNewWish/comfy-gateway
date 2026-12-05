@@ -33,6 +33,7 @@ class ExitCode(IntEnum):
     COMFY_DOWN = 7
     TEST_FAILED = 8
     NEEDS_CONFIRMATION = 9
+    COMFY_BUSY = 10
 
 
 @dataclass(frozen=True)

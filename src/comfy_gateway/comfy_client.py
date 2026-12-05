@@ -24,6 +24,8 @@ from urllib.parse import urlsplit
 from comfy_gateway.config import is_local_url
 
 HEALTH_TIMEOUT = 3.0
+MANAGER_REBOOT_PATHS = ("/api/manager/reboot", "/manager/reboot", "/v2/manager/reboot")
+"""ComfyUI-Manager's reboot route, newest first (older Managers have no `/api` prefix)."""
 
 
 class State(str, Enum):
@@ -227,6 +229,21 @@ class ComfyClient:
     def interrupt(self, prompt_id: str) -> None:
         """Interrupt `prompt_id` if it is the one running; always names the prompt."""
         self._post_json("/interrupt", {"prompt_id": prompt_id})
+
+    def manager_reboot(self) -> bool:
+        """Ask ComfyUI-Manager to restart ComfyUI; False when no Manager answers.
+
+        A reply that never comes (the process went away first) counts as sent.
+        """
+        for path in MANAGER_REBOOT_PATHS:
+            try:
+                self._request("GET", path)
+            except ComfyRejected:
+                continue
+            except ComfyUnavailable:
+                return True
+            return True
+        return False
 
     def websocket_url(self, client_id: str) -> str:
         base = "ws" + self.url.removeprefix("http")

@@ -6,16 +6,21 @@ Ported from IV Studio's launcher (`comfylauncher.js`) and hardware check
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 DEFAULT_PORT = 8188
+KILL_GRACE = 10.0
+"""Seconds a stopped ComfyUI has to exit after SIGTERM before it is killed."""
 DESKTOP_PORT = 8000
 VENV_NAMES = ("venv", ".venv", "env")
 
@@ -157,6 +162,91 @@ def launch(launcher: str, python: Path | None, console_log: Path) -> subprocess.
             )
         except OSError as error:
             raise LaunchError(f"cannot run {launcher}: {error}") from error
+
+
+def listening_pids(port: int) -> list[int]:
+    """Processes listening on this machine's TCP `port` (ComfyUI, to stop it)."""
+    if sys.platform == "win32":
+        return _netstat_pids(port)
+    lsof = shutil.which("lsof")
+    if lsof is not None:
+        out = _output([lsof, "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"])
+        return sorted({int(p) for p in out.split() if p.isdigit()})
+    return _proc_pids(port)
+
+
+def _output(command: list[str]) -> str:
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout
+
+
+def _netstat_pids(port: int) -> list[int]:
+    """Listening rows have no foreign address (`0.0.0.0:0`, `[::]:0`); state names are localised."""
+    pids: set[int] = set()
+    for line in _output(["netstat", "-ano", "-p", "TCP"]).splitlines():
+        fields = line.split()
+        if len(fields) < 5 or fields[0].upper() != "TCP":
+            continue
+        local, foreign, pid = fields[1], fields[2], fields[-1]
+        if local.rpartition(":")[2] == str(port) and foreign.endswith(":0") and pid.isdigit():
+            pids.add(int(pid))
+    pids.discard(0)
+    return sorted(pids)
+
+
+def _proc_pids(port: int) -> list[int]:
+    """Linux without lsof: listening sockets in /proc/net/tcp*, owners from /proc/*/fd."""
+    inodes: set[str] = set()
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            rows = Path(table).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            fields = row.split()
+            if len(fields) > 9 and fields[3] == "0A" and int(fields[1].split(":")[1], 16) == port:
+                inodes.add(fields[9])
+    pids: set[int] = set()
+    for proc in _children(Path("/proc")) if inodes else []:
+        if not proc.name.isdigit():
+            continue
+        try:
+            links = [str(fd.readlink()) for fd in (proc / "fd").iterdir()]
+        except OSError:
+            continue
+        if any(link.startswith("socket:[") and link[8:-1] in inodes for link in links):
+            pids.add(int(proc.name))
+    return sorted(pids)
+
+
+def kill_tree(pid: int) -> None:
+    """Stop a process and the processes it started (ComfyUI and its workers)."""
+    if sys.platform == "win32":
+        _output(["taskkill", "/PID", str(pid), "/T", "/F"])
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    deadline = time.monotonic() + KILL_GRACE
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.1)
+    with contextlib.suppress(OSError):
+        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
 
 
 def _children(folder: Path) -> list[Path]:

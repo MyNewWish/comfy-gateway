@@ -7,6 +7,7 @@
 - `fake_nvidia_smi`: a fake `nvidia-smi` first on PATH.
 - `fake_git`: a fake `git` first on PATH, describing the gateway's own checkout.
 - `fake_7z`: a fake `7z` first on PATH that unpacks the zip files tests use as `.7z` archives.
+- `fake_comfy_python`: ComfyUI's Python (`COMFY_PYTHON`) that records pip installs.
 - `project_dir`: a Project folder whose `.env` points at the fakes that a test also requests.
 """
 
@@ -31,6 +32,7 @@ from typing import Any
 import pytest
 
 from fakes import comfy as comfy_module
+from fakes import comfy_python as comfy_python_module
 from fakes import git as git_module
 from fakes import internet as internet_module
 from fakes import nvidia_smi as nvidia_smi_module
@@ -271,6 +273,48 @@ def fake_7z(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fake7z:
     return Fake7z(log)
 
 
+@dataclass
+class FakePython:
+    """ComfyUI's Python as `COMFY_PYTHON`: records pip installs instead of running them."""
+
+    path: Path
+    state_file: Path
+
+    @property
+    def calls(self) -> list[dict[str, Any]]:
+        if not self.state_file.exists():
+            return []
+        return json.loads(self.state_file.read_text()).get("calls", [])
+
+    @property
+    def requirements(self) -> list[str]:
+        """Every requirement line pip was asked to install, across calls."""
+        return [
+            line.strip()
+            for call in self.calls
+            for text in call["requirements"].values()
+            for line in text.splitlines()
+            if line.strip()
+        ]
+
+    def fail(self, stderr: str = "ERROR: No matching distribution found") -> None:
+        self.state_file.write_text(json.dumps({"exit_code": 1, "stderr": stderr}))
+
+
+@pytest.fixture
+def fake_comfy_python(tmp_path: Path) -> FakePython:
+    bin_dir = tmp_path / "fake-comfy-python"
+    bin_dir.mkdir()
+    state = bin_dir / "calls.json"
+    script = comfy_python_module.__file__
+    path = write_script(
+        bin_dir / "python",
+        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{state}" "$@"\n',
+        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{state}" %*\r\n',
+    )
+    return FakePython(path, state)
+
+
 @pytest.fixture
 def project_dir(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     """A minimal Project folder whose `.env` points at whichever fakes the test uses."""
@@ -302,6 +346,9 @@ def project_dir(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
                 "CG_COMFY_PORTS": str(fake.port),
             }
         )
+    if "fake_comfy_python" in request.fixturenames:
+        python: FakePython = request.getfixturevalue("fake_comfy_python")
+        env["COMFY_PYTHON"] = str(python.path)
     (project / ".env").write_text("".join(f"{k}={v}\n" for k, v in env.items()))
     return project
 

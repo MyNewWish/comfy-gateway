@@ -14,7 +14,9 @@ deletes and ComfyUI-Manager's reboot (which re-launches the process).
 Every request (except `/__fake__/*`) is appended to `<root>/fake_requests.jsonl`
 so tests can observe what the gateway sent, across reboots. `POST /__fake__/config`
 sets behaviour: `{"stall": true}` makes every request hang (a busy ComfyUI);
-`{"exec_delay": 0.5}` slows execution per node.
+`{"exec_delay": 0.5}` slows execution per node; `{"manager": false}` removes
+ComfyUI-Manager (its reboot route 404s); `{"paused": true}` keeps prompts queued.
+Settings last until the process restarts.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -45,6 +48,8 @@ OUTPUT_VIDEO_NODES = {"SaveVideo"}
 OUTPUT_TEXT_NODES = {"PreviewAny"}
 REQUEST_LOG = "fake_requests.jsonl"
 PID_FILE = "fake_comfy.pid"
+CUSTOM_NODES_DIR = "custom_nodes"
+"""Node packs under `<root>/custom_nodes/`; their classes are known after a (re)start."""
 TEMPLATES_DIR = "templates"
 """Official templates under `<root>/templates/`, served at `/templates/<name>.json`."""
 
@@ -59,6 +64,10 @@ class FakeState:
     loader_fields: dict[str, str]
     stall: bool = False
     exec_delay: float = 0.0
+    manager: bool = True
+    """ComfyUI-Manager is installed: its reboot route answers."""
+    paused: bool = False
+    """Prompts stay queued (someone else's work waiting) until unpaused."""
     counter: int = 0
     queue: list[dict[str, Any]] = field(default_factory=list)
     running: dict[str, Any] | None = None
@@ -91,10 +100,12 @@ class FakeState:
 
 def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
     models = json.loads((RECORDED / "models.json").read_text())
+    node_classes = json.loads((RECORDED / "object_info.json").read_text())
+    node_classes.update(_custom_nodes(root / CUSTOM_NODES_DIR))
     state = FakeState(
         root=root,
         argv=argv or [],
-        object_info=json.loads((RECORDED / "object_info.json").read_text()),
+        object_info=node_classes,
         system_stats=json.loads((RECORDED / "system_stats.json").read_text()),
         folders=models["folders"],
         loader_fields=models["loader_fields"],
@@ -133,9 +144,9 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
 
     @routes.get("/internal/folder_paths")
     async def folder_paths(_: web.Request) -> web.Response:
-        return web.json_response(
-            {folder: [str(root / "models" / folder)] for folder in state.folders}
-        )
+        paths = {folder: [str(root / "models" / folder)] for folder in state.folders}
+        paths[CUSTOM_NODES_DIR] = [str(root / CUSTOM_NODES_DIR)]
+        return web.json_response(paths)
 
     @routes.get("/embeddings")
     async def embeddings(_: web.Request) -> web.Response:
@@ -284,6 +295,8 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         return web.json_response({"name": name, "subfolder": subfolder, "type": kind})
 
     async def reboot(_: web.Request) -> web.Response:
+        if not state.manager:
+            raise web.HTTPNotFound()
         asyncio.get_running_loop().call_later(0.2, _relaunch, state)
         return web.Response(status=200)
 
@@ -316,7 +329,18 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         body = await request.json()
         state.stall = bool(body.get("stall", state.stall))
         state.exec_delay = float(body.get("exec_delay", state.exec_delay))
-        return web.json_response({"stall": state.stall, "exec_delay": state.exec_delay})
+        state.manager = bool(body.get("manager", state.manager))
+        state.paused = bool(body.get("paused", state.paused))
+        if not state.paused:
+            state.wakeup.set()
+        return web.json_response(
+            {
+                "stall": state.stall,
+                "exec_delay": state.exec_delay,
+                "manager": state.manager,
+                "paused": state.paused,
+            }
+        )
 
     @routes.get("/__fake__/requests")
     async def recorded(_: web.Request) -> web.Response:
@@ -340,6 +364,41 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
     app.on_startup.append(start_worker)
     app.on_shutdown.append(stop_worker)
     return app
+
+
+_MAPPINGS = re.compile(r"NODE_CLASS_MAPPINGS\s*=\s*\{(.*?)\}", re.DOTALL)
+_MAPPING_KEY = re.compile(r"""["']([^"']+)["']\s*:""")
+
+
+def _custom_nodes(folder: Path) -> dict[str, Any]:
+    """Node classes of the packs in `custom_nodes/`, read (never run) at startup like ComfyUI.
+
+    Each `NODE_CLASS_MAPPINGS = {"Name": ...}` key becomes an IMAGE -> IMAGE node.
+    Folders ending in `.disabled` or starting with `.` are skipped, as ComfyUI does.
+    """
+    classes: dict[str, Any] = {}
+    if not folder.is_dir():
+        return classes
+    for pack in sorted(p for p in folder.iterdir() if p.is_dir()):
+        if pack.name.startswith(".") or pack.name.endswith(".disabled"):
+            continue
+        for source in sorted(pack.rglob("*.py")):
+            for block in _MAPPINGS.findall(source.read_text(encoding="utf-8", errors="replace")):
+                for name in _MAPPING_KEY.findall(block):
+                    classes[name] = {
+                        "input": {"required": {"image": ["IMAGE"]}},
+                        "input_order": {"required": ["image"]},
+                        "output": ["IMAGE"],
+                        "output_is_list": [False],
+                        "output_name": ["IMAGE"],
+                        "name": name,
+                        "display_name": name,
+                        "description": "",
+                        "python_module": f"custom_nodes.{pack.name}",
+                        "category": "custom",
+                        "output_node": False,
+                    }
+    return classes
 
 
 def _output_classes(info: dict[str, Any]) -> set[str]:
@@ -373,7 +432,7 @@ def _record_and_stall(state: FakeState) -> Any:
 
 async def _worker(state: FakeState) -> None:
     while True:
-        if not state.queue:
+        if not state.queue or state.paused:
             state.wakeup.clear()
             await state.wakeup.wait()
             continue

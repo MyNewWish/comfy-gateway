@@ -3,8 +3,11 @@
 The pipeline, one step after another (later tickets slot in where marked):
 
 1. read the Source (file, `template:<name>` or URL; JSON, PNG or WebP);
-2. node classes ComfyUI does not know -> `MISSING_NODE` (Node pack resolution,
-   Trust reports, install and restart plug in here);
+2. node classes ComfyUI does not know -> `MISSING_NODE`, then (`comfy_gateway.nodes`)
+   their Node packs from ComfyUI-Manager's node database, a Trust report and the
+   user's Approval for each (the Manifest entry is written before stopping with
+   `NEEDS_APPROVAL`), install from the pinned zip, and a restart of ComfyUI
+   (refused while prompts are queued unless `--force`);
 3. convert to API format with ComfyUI's node definitions;
 4. models (`models.prepare_models`): match loader options, resolve URLs
    (workflow links -> Catalog -> Hugging Face search), plan, download with
@@ -16,14 +19,16 @@ The pipeline, one step after another (later tickets slot in where marked):
 6. validate the Mapping against the node definitions;
 7. a Test run (`cg test`), then `READY <id> dir=<folder>`.
 
-`cg setup --from-manifest [id]` recreates the models of existing Workflows
-(all, or one) from their Manifests on this ComfyUI: download what is missing,
-verify hashes, rewrite file names to what this ComfyUI lists.
+`cg setup --from-manifest [id]` recreates the Node packs and models of existing
+Workflows (all, or one) from their Manifests on this ComfyUI: install the packs
+whose classes ComfyUI lacks (reusing Approvals that still match the pinned
+commit; one restart for all), download what is missing, verify hashes, rewrite
+file names to what this ComfyUI lists.
 
-Exit codes: 1 unreadable Source, missing node classes, unresolved model or
-failed download, 4 missing secret (gated model), 5 a pickle model needs
-Approval, 6 invalid Mapping, 7 ComfyUI down, 8 failed Test run, 9 downloads
-await confirmation.
+Exit codes: 1 unreadable Source, unknown node classes, failed pack install,
+unresolved model or failed download, 4 missing secret (gated model), 5 a Node
+pack or pickle model needs Approval, 6 invalid Mapping, 7 ComfyUI down, 8 failed
+Test run, 9 downloads await confirmation, 10 ComfyUI busy (restart refused).
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ from comfy_gateway.config import Config, ConfigError
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
+from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, reload_nodes
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.sources import SourceError, read
 from comfy_gateway.testrun_cmd import test_workflow
@@ -61,6 +67,7 @@ def setup_workflow(
     verify_existing: bool = False,
     model_urls: Mapping[str, str] | None = None,
     stdin: TextIO | None = None,
+    force: bool = False,
 ) -> ExitCode:
     try:
         config = Config.load()
@@ -93,12 +100,31 @@ def setup_workflow(
         workflow=workflow_id,
     )
 
-    # 2. Node classes
+    folder = WorkflowFolder(config.workflows_dir / workflow_id)
+    try:
+        manifest = Manifest.load(folder.path / MANIFEST_FILE)
+    except ManifestError as error:
+        reporter.item("INVALID_MANIFEST", workflow_id, detail=str(error))
+        return ExitCode.ERROR
+    manifest.set_source(spec)
+
+    # 2. Node classes: their packs, Approval, install, restart
     missing = sorted(source.node_classes - set(node_defs))
     if missing:
         for cls in missing:
             reporter.item("MISSING_NODE", cls, workflow=workflow_id)
-        return ExitCode.ERROR
+        packs = packs_for(config, workflow_id, missing, manifest, reporter)
+        install_packs(config, comfy, packs, reporter, stdin)
+        if packs.entries:
+            # Recorded before stopping, so `cg approve` finds the pinned commit.
+            folder.path.mkdir(parents=True, exist_ok=True)
+            manifest.save(folder.path / MANIFEST_FILE)
+        if packs.code != ExitCode.OK:
+            return packs.code
+        code, reloaded = reload_nodes(config, comfy, missing, reporter, force=force)
+        if reloaded is None or code != ExitCode.OK:
+            return code
+        node_defs = reloaded
 
     # 3. API format
     try:
@@ -108,13 +134,6 @@ def setup_workflow(
         return ExitCode.ERROR
 
     # 4. Models: the Source's own links go into the Manifest.
-    folder = WorkflowFolder(config.workflows_dir / workflow_id)
-    try:
-        manifest = Manifest.load(folder.path / MANIFEST_FILE)
-    except ManifestError as error:
-        reporter.item("INVALID_MANIFEST", workflow_id, detail=str(error))
-        return ExitCode.ERROR
-    manifest.set_source(spec)
     for link in source.model_links:
         fields = {"dest": link.directory, "url": link.url}
         if link.sha256:
@@ -192,8 +211,9 @@ def setup_from_manifest(
     yes: bool = False,
     verify_existing: bool = False,
     stdin: TextIO | None = None,
+    force: bool = False,
 ) -> ExitCode:
-    """Recreate the models of one or every Workflow from its Manifest on this ComfyUI."""
+    """Recreate the Node packs and models of one or every Workflow from its Manifest."""
     try:
         config = Config.load()
     except ConfigError as error:
@@ -214,6 +234,11 @@ def setup_from_manifest(
         if not folders:
             reporter.item("UNKNOWN_WORKFLOW", workflow)
             return ExitCode.ERROR
+    code, node_defs = _recreate_node_packs(
+        config, comfy, folders, node_defs, reporter, stdin=stdin, force=force
+    )
+    if code != ExitCode.OK:
+        return code
     worst = ExitCode.OK
     for folder in folders:
         try:
@@ -255,6 +280,46 @@ def setup_from_manifest(
             continue
         reporter.item("RECREATED", folder.id, models=str(len(requirements)))
     return worst
+
+
+def _recreate_node_packs(
+    config: Config,
+    comfy: ComfyClient,
+    folders: list[WorkflowFolder],
+    node_defs: dict[str, Any],
+    reporter: Reporter,
+    *,
+    stdin: TextIO | None,
+    force: bool,
+) -> tuple[ExitCode, dict[str, Any]]:
+    """Install the Manifests' Node packs ComfyUI lacks (Approvals that still match are reused).
+
+    ComfyUI restarts once, after every Workflow's packs are in place.
+    """
+    needed: set[str] = set()
+    restart = False
+    worst = ExitCode.OK
+    for folder in folders:
+        path = folder.path / MANIFEST_FILE
+        try:
+            manifest = Manifest.load(path)
+        except ManifestError:
+            continue  # reported with the models below
+        missing = sorted(manifest_classes(manifest) - set(node_defs))
+        if not missing:
+            continue
+        for cls in missing:
+            reporter.item("MISSING_NODE", cls, workflow=folder.id)
+        packs = packs_for(config, folder.id, missing, manifest, reporter)
+        install_packs(config, comfy, packs, reporter, stdin)
+        manifest.save(path)
+        restart = restart or packs.restart
+        needed.update(missing)
+        worst = worst or packs.code
+    if worst != ExitCode.OK or not restart:
+        return worst, node_defs
+    code, reloaded = reload_nodes(config, comfy, sorted(needed), reporter, force=force)
+    return code, reloaded if reloaded is not None else node_defs
 
 
 def _write_json(path: Path, data: Any) -> None:
