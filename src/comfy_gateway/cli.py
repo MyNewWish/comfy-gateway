@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from comfy_gateway import __version__
+from comfy_gateway.doctor import run_doctor
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.testrun_cmd import test_workflow
@@ -42,6 +43,26 @@ def _build_parser() -> argparse.ArgumentParser:
         "--vendor",
         action="store_true",
         help="copy the gateway source into the Project folder instead of pinning a commit",
+    )
+
+    doctor = commands.add_parser(
+        "doctor",
+        parents=[common],
+        help="find ComfyUI, check it and the GPU, and save its location to .env",
+        description=(
+            "Find ComfyUI, check whether it answers, probe the GPU and save COMFY_ROOT, "
+            "COMFY_PYTHON, COMFY_URL and COMFY_LAUNCHER to .env."
+        ),
+    )
+    doctor.add_argument(
+        "--project",
+        type=Path,
+        help="the Project folder (default: CG_PROJECT_DIR, or the folder with .env above the cwd)",
+    )
+    doctor.add_argument(
+        "--rediscover",
+        action="store_true",
+        help="search again even if .env already names a working ComfyUI",
     )
 
     validate = commands.add_parser(
@@ -78,6 +99,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     reporter = Reporter(args.command, json_summary=args.json)
     if args.command == "init":
         code = init_project(args.dir, data_dir=args.data_dir, vendor=args.vendor, reporter=reporter)
+        return reporter.finish(code)
+    if args.command == "doctor":
+        code = run_doctor(args.project, rediscover=args.rediscover, reporter=reporter)
         return reporter.finish(code)
     if args.command == "validate":
         return reporter.finish(validate_workflows(args.workflows, reporter=reporter))

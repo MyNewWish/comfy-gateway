@@ -243,12 +243,23 @@ def project_dir(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     project = tmp_path / "project"
     project.mkdir()
     (project / "workflows").mkdir()
-    env = {"CG_DATA_DIR": "data", "CG_DISCOVERY_ROOTS": str(tmp_path / "discovery")}
+    # The port scan never reaches a real ComfyUI: only the fake's port, or one nobody uses.
+    env = {
+        "CG_DATA_DIR": "data",
+        "CG_DISCOVERY_ROOTS": str(tmp_path / "discovery"),
+        "CG_COMFY_PORTS": str(free_port()),
+    }
     if "fake_internet" in request.fixturenames:
         env.update(request.getfixturevalue("fake_internet").env())
     if "fake_comfy" in request.fixturenames or "fake_comfy_launcher" in request.fixturenames:
         fake: FakeComfy = request.getfixturevalue("fake_comfy_launcher")
-        env.update({"COMFY_URL": fake.url, "COMFY_LAUNCHER": str(fake.launcher)})
+        env.update(
+            {
+                "COMFY_URL": fake.url,
+                "COMFY_LAUNCHER": str(fake.launcher),
+                "CG_COMFY_PORTS": str(fake.port),
+            }
+        )
     (project / ".env").write_text("".join(f"{k}={v}\n" for k, v in env.items()))
     return project
 

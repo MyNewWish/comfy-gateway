@@ -25,4 +25,4 @@ Every `cg` command prints one line per item: an upper-case code, a subject and o
 
 ### Test fakes
 
-`tests/fakes/` holds the fakes every slice tests against, loaded as pytest fixtures (`fake_comfy`, `fake_comfy_launcher`, `fake_internet`, `fake_nvidia_smi`, `project_dir`). The fake ComfyUI replays responses in `tests/fakes/recorded/`; refresh them from a real ComfyUI with `uv run python tests/fakes/record_comfy.py http://127.0.0.1:8188`.
+`tests/fakes/` holds the fakes every slice tests against, loaded as pytest fixtures (`fake_comfy`, `fake_comfy_launcher`, `fake_internet`, `fake_nvidia_smi`, `project_dir`). `project_dir` sets `CG_COMFY_PORTS` and `CG_DISCOVERY_ROOTS` so no test reaches a real ComfyUI; `tests/fakes/installs.py` lays out portable, Desktop-app and venv installs under a discovery root. The fake ComfyUI replays responses in `tests/fakes/recorded/`; refresh them from a real ComfyUI with `uv run python tests/fakes/record_comfy.py http://127.0.0.1:8188`.
