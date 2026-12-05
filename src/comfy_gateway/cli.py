@@ -146,7 +146,7 @@ def _build_parser() -> argparse.ArgumentParser:
     serve = commands.add_parser(
         "serve",
         parents=[common],
-        help="serve every valid Workflow as an OpenAI-compatible API",
+        help="serve every valid Workflow as an OpenAI-compatible API and MCP (/mcp)",
         description="Start ComfyUI if needed (unless COMFY_AUTOSTART=false), load and validate "
         "the Workflows, and serve them. Binds CG_HOST:CG_PORT (default 127.0.0.1:8100); a "
         "non-local bind needs GATEWAY_API_KEY in .env.",
@@ -158,6 +158,22 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     serve.add_argument("--host", help="the address to bind (default CG_HOST or 127.0.0.1)")
     serve.add_argument("--port", type=int, help="the port to listen on (default CG_PORT or 8100)")
+
+    mcp = commands.add_parser(
+        "mcp",
+        parents=[common],
+        help="serve every valid Workflow as an MCP server on stdin/stdout",
+        description="Run the MCP server (the tools and prompts `cg serve` offers at /mcp) on "
+        "stdin/stdout for MCP clients that cannot use HTTP. Starts ComfyUI if needed.",
+    )
+    mcp.add_argument(
+        "--stdio", action="store_true", required=True, help="speak MCP on stdin/stdout"
+    )
+    mcp.add_argument(
+        "--project",
+        type=Path,
+        help="the Project folder (default: CG_PROJECT_DIR, or the folder with .env above the cwd)",
+    )
 
     gc = commands.add_parser(
         "gc",
@@ -239,6 +255,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(
             serve(args.project, host=args.host, port=args.port, reporter=reporter)
         )
+    if args.command == "mcp":
+        from comfy_gateway.server.mcp_cmd import mcp_stdio
+
+        return reporter.finish(mcp_stdio(args.project, reporter=reporter))
     if args.command == "gc":
         return reporter.finish(
             collect_garbage(args.older_than, dry_run=args.dry_run, reporter=reporter)

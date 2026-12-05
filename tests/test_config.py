@@ -155,6 +155,14 @@ def test_comfy_ports_default_to_the_usual_ones_and_can_be_overridden(tmp_path: P
     )
 
 
+def test_mcp_tools_is_generic_unless_per_workflow(tmp_path: Path) -> None:
+    assert Config.load(write_env(tmp_path / "a", "")).mcp_tools == "generic"
+    per = write_env(tmp_path / "b", "MCP_TOOLS=per_workflow\n")
+    assert Config.load(per).mcp_tools == "per_workflow"
+    with pytest.raises(ConfigError, match="MCP_TOOLS"):
+        Config.load(write_env(tmp_path / "c", "MCP_TOOLS=all\n"))
+
+
 @pytest.mark.parametrize(
     ("url", "remote"),
     [
