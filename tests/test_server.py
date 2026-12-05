@@ -27,7 +27,7 @@ from test_validate_cli import add_workflow, read_mapping, write_mapping
 PNG = (
     Path(__file__).parent.parent / "src" / "comfy_gateway" / "fixtures" / "image.png"
 ).read_bytes()
-BASE = "http://gateway.test"
+BASE = "http://127.0.0.1:8100"
 
 
 def add_video_workflow(project: Path) -> Path:
@@ -329,6 +329,30 @@ async def test_each_job_has_its_own_log(client: AsyncOpenAI, project: Path) -> N
     assert "success" in text
     record = json.loads((log.parent / "job.json").read_text())
     assert record["prompt_id"] in text
+
+
+@pytest.mark.parametrize(
+    ("base", "headers"),
+    [
+        ("http://evil.example", {}),
+        (BASE, {"Origin": "http://evil.example"}),
+    ],
+    ids=["host", "origin"],
+)
+async def test_without_a_key_every_route_refuses_a_non_loopback_host_or_origin(
+    gateway: Gateway, base: str, headers: dict[str, str]
+) -> None:
+    app = create_app(gateway)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=base, headers=headers
+    ) as http:
+        models = await http.get("/v1/models")
+        files = await http.get("/files/nothing.png")
+        allowed = await http.get(f"{BASE}/v1/models", headers={"Origin": "http://localhost:3000"})
+
+    assert models.status_code == 421
+    assert files.status_code == 421
+    assert allowed.status_code == 200
 
 
 async def test_with_a_key_every_route_needs_the_bearer_key(

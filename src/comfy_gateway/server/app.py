@@ -1,8 +1,9 @@
 """The ASGI app of `cg serve`: auth, `/files`, the OpenAI routes and MCP at `/mcp`.
 
 Every route sits behind `BearerAuth`, the MCP server (streamable HTTP) included.
-Without a key the server only binds loopback, and `/mcp` also rejects requests
-whose Host or Origin is not loopback (DNS rebinding).
+Without a key the server only binds loopback, and every route (`/v1`, `/files`,
+`/mcp`) sits behind `LoopbackOnly`, which rejects requests whose Host or Origin
+is not loopback (DNS rebinding) with 421.
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, StreamableHTTPSessionManager
-from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -31,9 +31,8 @@ from comfy_gateway.server.openai_api import ApiError, error_response, router
 def create_app(gateway: Gateway) -> FastAPI:
     """The app serving `gateway`; the caller starts and closes the Gateway."""
     key = gateway.config.secret("GATEWAY_API_KEY")
-    sessions = StreamableHTTPSessionManager(
-        app=create_mcp(gateway), security_settings=None if key else LOOPBACK_ONLY
-    )
+    # DNS rebinding protection for /mcp too comes from LoopbackOnly below.
+    sessions = StreamableHTTPSessionManager(app=create_mcp(gateway))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
@@ -67,14 +66,48 @@ def create_app(gateway: Gateway) -> FastAPI:
     app.router.routes.append(Route("/mcp", endpoint=StreamableHTTPASGIApp(sessions)))
     if key:
         app.add_middleware(BearerAuth, key=key)
+    else:
+        app.add_middleware(LoopbackOnly)
     return app
 
 
-LOOPBACK_ONLY = TransportSecuritySettings(
-    enable_dns_rebinding_protection=True,
-    allowed_hosts=["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*", "[::1]", "[::1]:*"],
-    allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
-)
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]"})
+
+
+def is_loopback_host(value: str) -> bool:
+    """`host[:port]` names this machine's loopback interface."""
+    host = value.strip().lower()
+    name = host[: host.find("]") + 1] if host.startswith("[") else host.partition(":")[0]
+    return name in LOOPBACK_HOSTS
+
+
+class LoopbackOnly:
+    """Keyless mode: only requests addressed to loopback, from a loopback page (or none).
+
+    A web page on another site that rebinds its name to 127.0.0.1 still sends its
+    own name as Host and Origin; both are refused with 421.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+        headers = dict(scope.get("headers") or [])
+        host = headers.get(b"host", b"").decode("latin-1")
+        origin = headers.get(b"origin", b"").decode("latin-1")
+        origin_ok = not origin or (
+            origin.startswith(("http://", "https://"))
+            and is_loopback_host(origin.split("://", 1)[1].split("/", 1)[0])
+        )
+        if is_loopback_host(host) and origin_ok:
+            await self.app(scope, receive, send)
+            return
+        error = ApiError(421, "only loopback Host and Origin are served without GATEWAY_API_KEY")
+        error.code = "misdirected_request"
+        await error.response()(scope, receive, send)
 
 
 class BearerAuth:
