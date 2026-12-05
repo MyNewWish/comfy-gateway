@@ -245,5 +245,57 @@
     "python_module": "comfy_extras.nodes_audio",
     "category": "latent/audio",
     "output_node": false
+  },
+  "CreateVideo": {
+    "input": {"required": {"images": ["IMAGE"], "fps": ["FLOAT", {"default": 30.0, "min": 1.0, "max": 120.0, "step": 1.0}]}},
+    "input_order": {"required": ["images", "fps"]},
+    "output": ["VIDEO"],
+    "output_is_list": [false],
+    "output_name": ["VIDEO"],
+    "name": "CreateVideo",
+    "display_name": "Create Video",
+    "description": "",
+    "python_module": "comfy_extras.nodes_video",
+    "category": "image/video",
+    "output_node": false
+  },
+  "SaveVideo": {
+    "input": {"required": {"video": ["VIDEO"], "filename_prefix": ["STRING", {"default": "video/ComfyUI"}], "format": [["auto", "mp4"], {"default": "auto"}], "codec": [["auto", "h264"], {"default": "auto"}]}},
+    "input_order": {"required": ["video", "filename_prefix", "format", "codec"]},
+    "output": [],
+    "output_is_list": [],
+    "output_name": [],
+    "name": "SaveVideo",
+    "display_name": "Save Video",
+    "description": "",
+    "python_module": "comfy_extras.nodes_video",
+    "category": "image/video",
+    "output_node": true
+  },
+  "PrimitiveStringMultiline": {
+    "input": {"required": {"value": ["STRING", {"multiline": true}]}},
+    "input_order": {"required": ["value"]},
+    "output": ["STRING"],
+    "output_is_list": [false],
+    "output_name": ["STRING"],
+    "name": "PrimitiveStringMultiline",
+    "display_name": "String (Multiline)",
+    "description": "",
+    "python_module": "comfy_extras.nodes_primitive",
+    "category": "utils/primitive",
+    "output_node": false
+  },
+  "PreviewAny": {
+    "input": {"required": {"source": ["*", {}]}},
+    "input_order": {"required": ["source"]},
+    "output": [],
+    "output_is_list": [],
+    "output_name": [],
+    "name": "PreviewAny",
+    "display_name": "Preview Any",
+    "description": "",
+    "python_module": "comfy_extras.nodes_preview_any",
+    "category": "utils",
+    "output_node": true
   }
 }

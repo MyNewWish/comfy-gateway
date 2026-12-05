@@ -111,6 +111,54 @@ def unpack_archive(archive: Path, into: Path) -> None:
         raise UnpackError(f"{Path(command[0]).name} failed on {archive.name}: {detail[0]}")
 
 
+class LaunchError(Exception):
+    """ComfyUI could not be started; the message says why."""
+
+
+def launch(launcher: str, python: Path | None, console_log: Path) -> subprocess.Popen[bytes] | None:
+    """Start ComfyUI through its launcher, its console appended to `console_log`.
+
+    The launcher is what `cg doctor` saved as COMFY_LAUNCHER: a start script, ComfyUI's
+    `main.py` (run with `python`), an executable, or a Windows shortcut. A shortcut is
+    opened through the shell, so its console cannot be captured and None is returned.
+    ComfyUI runs in its own process group and outlives the gateway.
+    """
+    path = Path(launcher)
+    if not path.exists():
+        raise LaunchError(f"COMFY_LAUNCHER {launcher} does not exist; run `cg doctor`")
+    suffix = path.suffix.lower()
+    if suffix == ".lnk":
+        if sys.platform != "win32":
+            raise LaunchError(f"cannot open the Windows shortcut {launcher} here")
+        os.startfile(str(path))  # pyright: ignore[reportAttributeAccessIssue,reportUnknownMemberType]
+        return None
+    if suffix == ".py":
+        if python is None:
+            raise LaunchError(f"COMFY_PYTHON is needed to run {launcher}; run `cg doctor`")
+        command = [str(python), str(path)]
+    elif suffix == ".sh":
+        command = ["sh", str(path)]
+    else:
+        command = [str(path)]
+    console_log.parent.mkdir(parents=True, exist_ok=True)
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(
+        subprocess, "CREATE_NO_WINDOW", 0
+    )
+    with console_log.open("ab") as log:
+        try:
+            return subprocess.Popen(
+                command,
+                cwd=path.parent,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                creationflags=flags,
+                start_new_session=sys.platform != "win32",
+            )
+        except OSError as error:
+            raise LaunchError(f"cannot run {launcher}: {error}") from error
+
+
 def _children(folder: Path) -> list[Path]:
     try:
         return sorted(p for p in folder.iterdir() if p.is_dir())

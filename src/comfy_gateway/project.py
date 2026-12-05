@@ -47,6 +47,12 @@ CG_DATA_DIR={data_dir}
 # separator (; on Windows, : elsewhere). Unset: URLs and base64 only.
 # ALLOWED_INPUT_DIRS=
 
+# `cg serve`: address and port (anything but 127.0.0.1 needs GATEWAY_API_KEY),
+# and whether to start a local ComfyUI that is down.
+# CG_HOST=127.0.0.1
+# CG_PORT=8100
+# COMFY_AUTOSTART=true
+
 # Secrets, read only by the gateway's code (never from the shell environment).
 {secrets}"""
 
