@@ -168,6 +168,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     serve.add_argument("--host", help="the address to bind (default CG_HOST or 127.0.0.1)")
     serve.add_argument("--port", type=int, help="the port to listen on (default CG_PORT or 8100)")
+    serve.add_argument(
+        "--print-config",
+        action="store_true",
+        help="print MCP and OpenAI client configuration snippets (Claude Code, Cursor, "
+        "Claude Desktop, OpenAI SDK) for this address and exit without serving",
+    )
 
     nodes = commands.add_parser(
         "nodes",
@@ -321,7 +327,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         from comfy_gateway.server.serve_cmd import serve
 
         return reporter.finish(
-            serve(args.project, host=args.host, port=args.port, reporter=reporter)
+            serve(
+                args.project,
+                host=args.host,
+                port=args.port,
+                reporter=reporter,
+                print_config=args.print_config,
+            )
         )
     if args.command == "nodes":
         if args.nodes_command != "inspect":
