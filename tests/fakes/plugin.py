@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -183,6 +184,34 @@ RTX_4090 = {
     "compute_cap": "8.9",
     "uuid": "GPU-00000000-0000-0000-0000-000000004090",
 }
+
+
+@pytest.fixture(autouse=True)
+def real_comfyui_is_invisible(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real ComfyUI on this machine's usual ports looks down to every test but the GPU suite.
+
+    Installs default to those ports (8188 for portable, 8000 for Desktop), so `cg
+    doctor` probes them even when `CG_COMFY_PORTS` points elsewhere. The fakes
+    always listen on free ports, never on these.
+    """
+    if request.node.get_closest_marker("gpu") is not None:
+        return
+    from comfy_gateway import comfy_client, doctor, restart
+    from comfy_gateway.config import COMFY_PORTS
+    from comfy_gateway.server import gateway
+
+    real = comfy_client.health
+
+    def health(url: str, timeout: float = comfy_client.HEALTH_TIMEOUT) -> comfy_client.Health:
+        parts = urllib.parse.urlsplit(url)
+        if parts.hostname in ("127.0.0.1", "localhost", "::1") and parts.port in COMFY_PORTS:
+            return comfy_client.Health(comfy_client.State.DOWN)
+        return real(url, timeout)
+
+    for module in (comfy_client, doctor, restart, gateway):
+        monkeypatch.setattr(module, "health", health)
 
 
 @pytest.fixture
