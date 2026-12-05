@@ -12,6 +12,7 @@ from pathlib import Path
 from comfy_gateway import __version__
 from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
+from comfy_gateway.models_cmd import list_models
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.restart import RESTART_TIMEOUT, restart_command
@@ -138,6 +139,20 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     setup.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each test Job"
+    )
+
+    models = commands.add_parser(
+        "models",
+        parents=[common],
+        help="list each Workflow's models (from its Manifest) and whether they are present",
+        description="List the models every Workflow's Manifest records (file, folder, size, "
+        "SHA-256, URL) and whether ComfyUI has them on this machine. With --verify, hash "
+        "the present files against the Manifest. Downloads nothing: `cg setup "
+        "--from-manifest` does.",
+    )
+    models.add_argument("workflows", nargs="*", help="Workflow ids (default: all)")
+    models.add_argument(
+        "--verify", action="store_true", help="hash present files and compare with the Manifest"
     )
 
     test = commands.add_parser(
@@ -319,6 +334,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             force=args.force,
         )
         return reporter.finish(code)
+    if args.command == "models":
+        return reporter.finish(list_models(args.workflows, verify=args.verify, reporter=reporter))
     if args.command == "test":
         return reporter.finish(
             test_workflow(args.workflow, timeout=args.timeout, reporter=reporter)

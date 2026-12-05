@@ -127,7 +127,7 @@ def prepare_models(
     hf = HuggingFace(config.hf_endpoint, config.secret("HF_TOKEN"))
     sites = _Sites(config, hf)
     needed = required_models(graph, node_defs) if requirements is None else requirements
-    folders = _Folders(config, comfy)
+    folders = ModelFolders(config, comfy)
     blocks = _Blocks()
     missing: list[_Missing] = []
     total_known = 0
@@ -157,7 +157,7 @@ def prepare_models(
             if verify_existing:
                 if basename(present) != basename(requirement.filename):
                     reporter.item("UNVERIFIED", requirement.filename, reason="another file in use")
-                elif not _verify(requirement.filename, entry, path, reporter):
+                elif not verify_file(requirement.filename, entry, path, reporter):
                     blocks.add(ExitCode.ERROR)
             total_known += _int(entry.get("size"))
             continue
@@ -547,7 +547,10 @@ def _download(item: _Missing, sites: _Sites, reporter: Reporter) -> ExitCode | N
     return None
 
 
-def _verify(filename: str, entry: dict[str, Any], path: Path | None, reporter: Reporter) -> bool:
+def verify_file(
+    filename: str, entry: dict[str, Any], path: Path | None, reporter: Reporter
+) -> bool:
+    """`VERIFIED` / `HASH_MISMATCH` (False) / `UNVERIFIED` for a model file and its entry."""
     expected = entry.get("sha256")
     if path is None or not isinstance(expected, str):
         reporter.item(
@@ -566,7 +569,7 @@ def _verify(filename: str, entry: dict[str, Any], path: Path | None, reporter: R
     return True
 
 
-def _free_space(folders: _Folders, missing: list[_Missing]) -> int | None:
+def _free_space(folders: ModelFolders, missing: list[_Missing]) -> int | None:
     for item in missing:
         target = folders.target(item.dest, item.requirement.filename)
         if target is None:
@@ -586,10 +589,13 @@ def _int(value: Any) -> int:
     return value if isinstance(value, int) else 0
 
 
-class _Folders:
-    """Where ComfyUI keeps each models folder on this machine."""
+class ModelFolders:
+    """Where ComfyUI keeps each models folder on this machine.
 
-    def __init__(self, config: Config, comfy: ComfyClient) -> None:
+    Asks ComfyUI (`/internal/folder_paths`) when it answers, else `COMFY_ROOT/models`.
+    """
+
+    def __init__(self, config: Config, comfy: ComfyClient | None) -> None:
         self._config = config
         self._comfy = comfy
         self._paths: dict[str, list[str]] | None = None
@@ -598,7 +604,7 @@ class _Folders:
     def _dirs(self, folder: str) -> list[Path]:
         if self._config.comfy_is_remote:
             return []
-        if not self._loaded:
+        if not self._loaded and self._comfy is not None:
             self._loaded = True
             try:
                 self._paths = self._comfy.folder_paths()

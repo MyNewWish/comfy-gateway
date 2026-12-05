@@ -344,6 +344,52 @@ def test_from_manifest_recreates_the_models_in_an_empty_install(
     assert not lines(out, "DOWNLOADED")
 
 
+def test_cg_models_lists_each_workflows_models_and_verifies_them(
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    file = catalog_checkpoint(project, fake_internet)
+    assert main(["setup", str(FIXTURES / "txt2img.json"), "--yes"]) == ExitCode.OK
+    landed = fake_comfy.root / "models" / "checkpoints" / CHECKPOINT
+    capsys.readouterr()
+
+    code = main(["models"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert lines(out, "MODEL") == [
+        f"MODEL {CHECKPOINT} workflow=txt2img dest=checkpoints present=yes "
+        f"path={landed.as_posix()} size={file.size} sha256={file.sha256} "
+        f"url={fake_internet.hf_url(file)}"
+    ]
+
+    code = main(["models", "txt2img", "--verify"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert lines(out, "VERIFIED")[0].startswith(f"VERIFIED {CHECKPOINT} ")
+
+    landed.write_bytes(b"tampered")
+    code = main(["models", "--verify"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.ERROR, out
+    assert lines(out, "HASH_MISMATCH")[0].startswith(f"HASH_MISMATCH {CHECKPOINT} path=")
+
+    landed.unlink()
+    code = main(["models"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert lines(out, "MISSING_MODEL") == [
+        f"MISSING_MODEL {CHECKPOINT} workflow=txt2img dest=checkpoints "
+        f'fix="cg setup --from-manifest txt2img"'
+    ]
+    assert main(["models", "nope"]) == ExitCode.ERROR
+
+
 def test_verify_existing_reports_a_present_file_whose_hash_differs(
     project: Path,
     fake_comfy: FakeComfy,
