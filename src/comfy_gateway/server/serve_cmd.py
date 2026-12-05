@@ -8,7 +8,8 @@ and a ComfyUI the gateway launched writes its console to `logs/comfyui.log`.
 
 Items: `REFUSED <host> detail=...` (exit 4), `COMFY_DOWN` when COMFY_URL is not
 set (exit 7), `NO_PROJECT` (exit 1), else `SERVING <url> auth=on|off` before the
-server runs until interrupted.
+server runs until interrupted. With `print_config`, the `CONFIG` client snippets
+of `client_config` instead, and nothing is started.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from comfy_gateway.comfy_client import ComfyUnavailable
 from comfy_gateway.config import Config, ConfigError
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.server.app import create_app
+from comfy_gateway.server.client_config import print_client_config
 from comfy_gateway.server.gateway import Gateway
 
 GATEWAY_LOG = "gateway.log"
@@ -34,7 +36,12 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
 def serve(
-    project: Path | None, *, host: str | None, port: int | None, reporter: Reporter
+    project: Path | None,
+    *,
+    host: str | None,
+    port: int | None,
+    reporter: Reporter,
+    print_config: bool = False,
 ) -> ExitCode:
     try:
         config = Config.load(project)
@@ -51,6 +58,9 @@ def serve(
         )
         reporter.item("REFUSED", host, detail=detail)
         return ExitCode.MISSING_SECRET
+    if print_config:
+        print_client_config(config, host=host, port=port, reporter=reporter)
+        return ExitCode.OK
     try:
         gateway = Gateway(config)
     except ComfyUnavailable as error:
