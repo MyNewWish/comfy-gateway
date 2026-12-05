@@ -1,0 +1,75 @@
+{
+  "id": "qwen-image-edit",
+  "kind": "image_edit",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "10.prompt",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "image_1": {
+      "type": "image",
+      "required": true,
+      "description": "image 1: the picture to edit; the result keeps its framing",
+      "binds": [
+        {
+          "to": "7.image",
+          "title": "Image 1"
+        }
+      ]
+    },
+    "image_2": {
+      "type": "image",
+      "required": true,
+      "description": "image 2: the second reference (may be the same file as image 1)",
+      "binds": [
+        {
+          "to": "8.image",
+          "title": "Image 2"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "13.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 4,
+      "min": 1,
+      "max": 20,
+      "binds": [
+        {
+          "to": "13.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "15",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "The model sees two numbered inputs: image_1 is \"image 1\" and image_2 is \"image 2\". Refer to them by those names in the prompt, never by file name, e.g. \"Put the hat from image 2 on the person in image 1\" or \"Make the woman in image 1 wear the dress in image 2\". Image 1 is the canvas: the result keeps its framing and aspect ratio, and image 2 only lends content. Describe only the change and say what must stay the same (\"keep the face, pose and background unchanged\"); do not re-describe the whole picture. Put text to render in quotes. With a single reference, pass the same image as image 1 and image 2 and talk only about image 1.",
+  "test": {
+    "overrides": {
+      "prompt": "Give the object in image 1 the colour of image 2; keep everything else unchanged."
+    }
+  }
+}

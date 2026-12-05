@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote, unquote, urlsplit
 
+from comfy_gateway import templates
 from comfy_gateway.config import DEFAULT_GITHUB_URL, DEFAULT_HF_ENDPOINT, Config
 from comfy_gateway.sources import metadata
 from comfy_gateway.sources.convert import (
@@ -56,6 +57,10 @@ class Source:
     name: str
     """A suggested Workflow id."""
     model_links: tuple[ModelLink, ...] = field(default=())
+    mapping: dict[str, Any] | None = None
+    """A curated Template's hand-written Mapping, used instead of a generated one."""
+    fixtures: tuple[Path, ...] = field(default=())
+    """A curated Template's reference inputs for its Test run (`<param>.<ext>`)."""
 
     @property
     def format(self) -> str:
@@ -119,9 +124,20 @@ def raw_url(url: str, config: Config) -> str:
 
 
 def _template(spec: str, name: str, config: Config) -> Source:
-    """One of ComfyUI's official templates: from the running ComfyUI, else the templates repo."""
+    """A curated Template, else one of ComfyUI's official templates (running ComfyUI, then repo)."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
         raise SourceError(f"not a template name: {name!r}")
+    template = templates.find(name)
+    if template is not None:
+        return Source(
+            spec,
+            "template",
+            "json",
+            template.workflow,
+            template.name,
+            mapping=template.mapping,
+            fixtures=tuple(template.fixtures),
+        )
     places: list[str] = []
     if config.comfy_url:
         places.append(f"{config.comfy_url}/templates/{name}.json")

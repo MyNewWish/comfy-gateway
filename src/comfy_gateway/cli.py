@@ -16,6 +16,8 @@ from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.restart import RESTART_TIMEOUT, restart_command
 from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
+from comfy_gateway.sources.read import TEMPLATE_PREFIX
+from comfy_gateway.templates import curated
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.trust_cmd import approve, inspect_nodes
 from comfy_gateway.validate_cmd import validate_workflows
@@ -95,7 +97,8 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[common],
         help="turn a workflow file, Template or URL into a Workflow and test it",
         description="Read a Source (a UI- or API-format workflow file, template:<name> for "
-        "one of ComfyUI's official templates, or a URL to JSON, a GitHub or Hugging Face "
+        "a curated Template (see `cg templates`) or one of ComfyUI's official templates, "
+        "or a URL to JSON, a GitHub or Hugging Face "
         "file, or a PNG/WebP with an embedded workflow), write its Workflow folder, "
         "generate and validate the Mapping, and run a Test run.",
     )
@@ -230,6 +233,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="the Project folder (default: CG_PROJECT_DIR, or the folder with .env above the cwd)",
     )
 
+    commands.add_parser(
+        "templates",
+        parents=[common],
+        help="list the curated Templates (set one up with `cg setup template:<name>`)",
+        description="List the curated, tested Templates: one TEMPLATE line each with its "
+        "kind, the Source to pass to `cg setup`, title and description.",
+    )
+
     gc = commands.add_parser(
         "gc",
         parents=[common],
@@ -326,6 +337,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         from comfy_gateway.server.mcp_cmd import mcp_stdio
 
         return reporter.finish(mcp_stdio(args.project, reporter=reporter))
+    if args.command == "templates":
+        for template in curated():
+            reporter.item(
+                "TEMPLATE",
+                template.name,
+                kind=template.kind,
+                source=f"{TEMPLATE_PREFIX}{template.name}",
+                title=template.title,
+                description=template.description,
+            )
+        return reporter.finish(ExitCode.OK)
     if args.command == "gc":
         return reporter.finish(
             collect_garbage(args.older_than, dry_run=args.dry_run, reporter=reporter)

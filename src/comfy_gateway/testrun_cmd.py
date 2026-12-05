@@ -71,7 +71,7 @@ def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
     for param_name, param in loaded.params.items():
         if param.type not in MEDIA_TYPES or param_name in request or param.default is not None:
             continue
-        fixture = find_fixture(config.fixtures_dir, param_name, param.type)
+        fixture = find_fixture(config.fixtures_dir, param_name, param.type, workflow=name)
         if fixture is None:
             if param.required:
                 detail = f"put a {param.type} file at fixtures/{param_name}.<ext>"
@@ -115,9 +115,18 @@ def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
     return _finish(reporter, name, problems, run_dir)
 
 
-def find_fixture(project_fixtures: Path, param: str, kind: str) -> Path | None:
-    """`fixtures/<param>.*`, then `fixtures/<type>.*`, then the bundled `<type>.*`."""
+def find_fixture(
+    project_fixtures: Path, param: str, kind: str, *, workflow: str | None = None
+) -> Path | None:
+    """The first fixture for a media Param, or None.
+
+    Looked for in order: `fixtures/<workflow>/<param>.*` (a curated Template's own
+    fixtures, copied there by `cg setup`), `fixtures/<param>.*`, `fixtures/<type>.*`,
+    then the bundled `<type>.*`.
+    """
+    places = [(project_fixtures / workflow, param)] if workflow else []
     for folder, stem in (
+        *places,
         (project_fixtures, param),
         (project_fixtures, kind),
         (BUNDLED_FIXTURES, kind),

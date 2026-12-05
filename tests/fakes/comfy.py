@@ -532,7 +532,8 @@ def _dimensions(prompt: dict[str, Any]) -> tuple[int, int, int]:
         inputs = node.get("inputs", {})
         width, height = inputs.get("width"), inputs.get("height")
         if isinstance(width, int) and isinstance(height, int):
-            batch = inputs.get("batch_size", 1)
+            # Video latents (Wan, LTX) count frames in `length`; others in `batch_size`.
+            batch = inputs.get("length", inputs.get("batch_size", 1))
             return width, height, batch if isinstance(batch, int) else 1
     return 64, 64, 1
 

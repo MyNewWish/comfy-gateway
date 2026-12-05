@@ -34,6 +34,7 @@ Test run, 9 downloads await confirmation, 10 ComfyUI busy (restart refused).
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, TextIO, cast
@@ -170,7 +171,15 @@ def setup_workflow(
     node_defs = prepared.node_defs
 
     # 5. Mapping (merged with the user's edits), then the Workflow folder
-    loaded = mapping.generate(workflow_id, graph, node_defs)
+    if source.mapping is not None:
+        # A curated Template's hand-written Mapping stands in for the generated one.
+        try:
+            loaded = mapping.Mapping.from_dict({**source.mapping, "id": workflow_id})
+        except MappingError as error:
+            reporter.item("INVALID_MAPPING", workflow_id, detail=str(error))
+            return ExitCode.VALIDATION_FAILED
+    else:
+        loaded = mapping.generate(workflow_id, graph, node_defs)
     if (folder.path / MAPPING_FILE).exists():
         try:
             existing = folder.mapping()
@@ -186,6 +195,7 @@ def setup_workflow(
     manifest.save(folder.path / MANIFEST_FILE)
     folder.save_mapping(loaded)
     reporter.item("WROTE", folder.path.as_posix(), params=",".join(loaded.params))
+    _copy_fixtures(source.fixtures, config.fixtures_dir / workflow_id, reporter)
     if prepared.code != ExitCode.OK:
         return prepared.code
 
@@ -320,6 +330,16 @@ def _recreate_node_packs(
         return worst, node_defs
     code, reloaded = reload_nodes(config, comfy, sorted(needed), reporter, force=force)
     return code, reloaded if reloaded is not None else node_defs
+
+
+def _copy_fixtures(fixtures: tuple[Path, ...], dest: Path, reporter: Reporter) -> None:
+    """A curated Template's reference inputs into `fixtures/<workflow>/`; the user's copies win."""
+    for fixture in fixtures:
+        target = dest / fixture.name
+        if not target.exists():
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(fixture, target)
+        reporter.item("FIXTURE", target.as_posix())
 
 
 def _write_json(path: Path, data: Any) -> None:

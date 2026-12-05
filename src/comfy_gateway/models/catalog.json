@@ -2,6 +2,42 @@
  "_note": "comfy-gateway's bundled Catalog, seeded from IV Studio's models.json. filename: the name a workflow uses; dest: the ComfyUI models folder (and subfolder) it goes to; alt: other file names that count as the same model; accept: case-insensitive patterns on file names that count as another version of it; gated: the licence page to accept before downloading.",
  "models": [
   {
+   "filename": "flux-2-klein-4b.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/diffusion_models/flux-2-klein-4b.safetensors",
+   "size": 7751105712,
+   "sha256": "ec3d4e733a771f61c052fb4856c48b336c55eaf2c65487c2a1faeb9bbda7a343",
+   "label": "FLUX.2 Klein 4B (distilled), curated Template flux2-klein-txt2img",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen_3_4b.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/text_encoders/qwen_3_4b.safetensors",
+   "size": 8044982048,
+   "sha256": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
+   "label": "Qwen3 4B text encoder (FLUX.2 Klein 4B, Z-Image), curated Template flux2-klein-txt2img",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "wan2.2_ti2v_5B_fp16.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+   "size": 9999658848,
+   "sha256": "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e",
+   "label": "Wan 2.2 TI2V 5B, curated Template wan-i2v",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "wan2.2_vae.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+   "size": 1409400960,
+   "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156",
+   "label": "Wan 2.2 VAE (TI2V 5B), curated Template wan-i2v",
+   "loader": "VAELoader.vae_name"
+  },
+  {
    "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
    "dest": "diffusion_models/Minimax H3",
    "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/54472221d27c695fca9621b0c3ed52f06c4af707/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",

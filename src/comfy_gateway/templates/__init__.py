@@ -1,0 +1,66 @@
+"""The curated Templates: known-good Workflows shipped with the gateway.
+
+Each Template is a folder next to this file holding the API-format
+`workflow.json`, a hand-written `mapping.json` (Params, outputs, `prompt_guide`,
+test overrides), `template.json` (title, description) and optionally
+`fixtures/<param>.<ext>`, reference inputs for its Test run. Their models are in
+the bundled Catalog (`comfy_gateway/models/catalog.json`) with pinned URLs,
+sizes and SHA-256. `cg setup template:<name>` uses a curated Template before
+looking for one of ComfyUI's official templates of that name.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+TEMPLATES_DIR = Path(__file__).parent
+
+
+@dataclass(frozen=True)
+class CuratedTemplate:
+    name: str
+    path: Path
+
+    def _json(self, filename: str) -> dict[str, Any]:
+        return cast(dict[str, Any], json.loads((self.path / filename).read_text(encoding="utf-8")))
+
+    @property
+    def workflow(self) -> dict[str, Any]:
+        return self._json("workflow.json")
+
+    @property
+    def mapping(self) -> dict[str, Any]:
+        return self._json("mapping.json")
+
+    @property
+    def kind(self) -> str:
+        return str(self.mapping.get("kind", ""))
+
+    @property
+    def title(self) -> str:
+        return str(self._json("template.json").get("title", self.name))
+
+    @property
+    def description(self) -> str:
+        return str(self._json("template.json").get("description", ""))
+
+    @property
+    def fixtures(self) -> list[Path]:
+        folder = self.path / "fixtures"
+        return sorted(p for p in folder.iterdir() if p.is_file()) if folder.is_dir() else []
+
+
+def curated() -> list[CuratedTemplate]:
+    """Every curated Template, by name."""
+    return [
+        CuratedTemplate(p.name, p)
+        for p in sorted(TEMPLATES_DIR.iterdir())
+        if p.is_dir() and (p / "workflow.json").is_file() and (p / "mapping.json").is_file()
+    ]
+
+
+def find(name: str) -> CuratedTemplate | None:
+    return next((t for t in curated() if t.name == name), None)

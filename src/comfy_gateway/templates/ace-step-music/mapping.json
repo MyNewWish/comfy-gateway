@@ -1,0 +1,98 @@
+{
+  "id": "ace-step-music",
+  "kind": "audio",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "description": "style tags: genre, instruments, mood, vocals",
+      "binds": [
+        {
+          "to": "3.tags",
+          "title": "Tags and Lyrics"
+        }
+      ]
+    },
+    "lyrics": {
+      "type": "string",
+      "default": "[Instrumental]",
+      "binds": [
+        {
+          "to": "3.lyrics",
+          "title": "Tags and Lyrics"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 60,
+      "min": 5,
+      "max": 240,
+      "description": "seconds",
+      "binds": [
+        {
+          "to": "5.seconds",
+          "title": "Empty Audio Latent"
+        },
+        {
+          "to": "3.duration",
+          "title": "Tags and Lyrics"
+        }
+      ]
+    },
+    "bpm": {
+      "type": "int",
+      "default": 90,
+      "min": 30,
+      "max": 300,
+      "binds": [
+        {
+          "to": "3.bpm",
+          "title": "Tags and Lyrics"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "6.seed",
+          "title": "KSampler"
+        },
+        {
+          "to": "3.seed",
+          "title": "Tags and Lyrics"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 8,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "6.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "8",
+      "type": "audio",
+      "name": "audio"
+    }
+  ],
+  "prompt_guide": "prompt is a comma-separated style description, not a sentence about the song: genre, sub-genre, instruments, mood, tempo feel, vocal type and production (\"lo-fi hip hop, dusty drums, mellow Rhodes, vinyl crackle, no vocals\"). Put the words to sing in lyrics, one line per sung line, with section tags such as [Verse], [Chorus], [Bridge], [Outro]; use \"[Instrumental]\" for no vocals. Set duration in seconds and bpm to match the style.",
+  "test": {
+    "overrides": {
+      "prompt": "upbeat synth pop, bright pads, punchy drums",
+      "duration": 10
+    }
+  }
+}
