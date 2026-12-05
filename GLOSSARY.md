@@ -1,6 +1,6 @@
 # Glossary
 
-**Approval**: The user's explicit yes for something that can run code (a Node pack at a commit, or a pickle Model file at a SHA-256), recorded in the Manifest. A change to the pinned commit or hash voids it. Never granted by an LLM or by `--yes`.
+**Approval**: The user's explicit yes for something that can run code (a Node pack's repository at a commit, or a pickle Model file at a SHA-256), recorded in the Manifest. A change to the pinned repository, commit or hash voids it. Never granted by an LLM or by `--yes`.
 
 **Bind**: A link from a Param to one input field of one node in a Workflow graph, written `<node id>.<field>` together with the node's title at generation time. A Param can have several Binds; all receive the same value.
 

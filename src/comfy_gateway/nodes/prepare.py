@@ -16,7 +16,9 @@ Used by `cg setup` (classes the Source needs) and `cg setup --from-manifest`
     STILL_MISSING <class> detail=                   (ComfyUI did not load it; exit 1)
 
 The Manifest entry (`repo`, `commit`, `zip`, `classes`, `folder`, `approval`) is
-filled in before anything stops, so `cg approve` finds it.
+filled in before anything stops, so `cg approve` finds it. The zip is always
+GitHub's archive of the approved repo and commit: `zip` is recorded for the
+reader, never trusted as a download URL.
 """
 
 from __future__ import annotations
@@ -204,7 +206,7 @@ def _approval(
 ) -> ExitCode | None:
     """None when the pack is approved (now, or by an Approval that still matches)."""
     if trust.pack_approved(entry):
-        entry.setdefault("zip", _zip(config, entry))
+        entry["zip"] = _zip(config, entry)  # the approved repo+commit, never a stored URL
         return None
     slug = _slug(entry)
     commit = entry.get("commit")
@@ -244,7 +246,7 @@ def _install(
     logs = config.logs_dir / "node-installs.log"
     with tempfile.TemporaryDirectory(prefix="cg-pack-") as work:
         try:
-            extra = unpack_pack(str(entry["zip"]), target, Path(work))
+            extra = unpack_pack(_zip(config, entry), target, Path(work))
         except InstallError as error:
             reporter.item("INSTALL_FAILED", slug, detail=str(error))
             return ExitCode.ERROR

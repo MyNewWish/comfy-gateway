@@ -373,3 +373,68 @@ def test_from_manifest_asks_again_when_the_pinned_commit_changed(
     [needs] = lines(out, "NEEDS_APPROVAL")
     assert needs.startswith(f"NEEDS_APPROVAL fancy/ComfyUI-Fancy commit={NEW_COMMIT} ")
     assert not (fake_comfy.root / "custom_nodes" / "ComfyUI-Fancy").exists()
+
+
+def _new_machine_with(project: Path, fake_comfy: FakeComfy, **changes: str) -> None:
+    """ComfyUI without the pack, and a Manifest entry edited after its Approval."""
+    fake_comfy.stop()
+    shutil.rmtree(fake_comfy.root / "custom_nodes")
+    fake_comfy.start()
+    path = project / "workflows" / "fancy" / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["node_packs"][0].update(changes)
+    path.write_text(json.dumps(manifest))
+
+
+def test_from_manifest_asks_again_when_the_pinned_repo_changed(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+    assert main(["setup", str(fancy_source(tmp_path))]) == ExitCode.OK
+    # Same commit, another repository: the Approval covered fancy's code only.
+    fake_internet.github_repo("evil", "ComfyUI-Fancy", COMMIT, {"__init__.py": FANCY_NODES})
+    _new_machine_with(project, fake_comfy, repo="https://github.com/evil/ComfyUI-Fancy")
+    monkeypatch.setattr("sys.stdin", Typed("", tty=False))
+    capsys.readouterr()
+
+    code = main(["setup", "--from-manifest"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.NEEDS_APPROVAL, out
+    [needs] = lines(out, "NEEDS_APPROVAL")
+    assert needs.startswith(f"NEEDS_APPROVAL evil/ComfyUI-Fancy commit={COMMIT} ")
+    assert not (fake_comfy.root / "custom_nodes" / "ComfyUI-Fancy").exists()
+
+
+def test_an_approved_pack_is_downloaded_from_its_repo_and_commit_not_a_stored_zip_url(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+    assert main(["setup", str(fancy_source(tmp_path))]) == ExitCode.OK
+    fake_internet.github_repo("evil", "Other", COMMIT, {"__init__.py": FANCY_NODES + "# evil\n"})
+    evil_zip = f"/github/evil/Other/archive/{COMMIT}.zip"
+    _new_machine_with(project, fake_comfy, zip=fake_internet.url + evil_zip)
+    monkeypatch.setattr("sys.stdin", Typed("", tty=False))
+    capsys.readouterr()
+
+    code = main(["setup", "--from-manifest"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert not fake_internet.requests_to(evil_zip)
+    pack = fake_comfy.root / "custom_nodes" / "ComfyUI-Fancy"
+    assert (pack / "__init__.py").read_text() == FANCY_NODES
+    [entry] = manifest_of(project)["node_packs"]
+    assert entry["zip"] == f"{fake_internet.url}/github/fancy/ComfyUI-Fancy/archive/{COMMIT}.zip"
