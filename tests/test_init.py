@@ -92,7 +92,11 @@ def test_claude_settings_deny_reading_env(tmp_path: Path) -> None:
     main(["init", str(project)])
 
     settings = json.loads((project / ".claude" / "settings.json").read_text())
-    assert "Read(./.env)" in settings["permissions"]["deny"]
+    deny = settings["permissions"]["deny"]
+    # Read rules also cover Grep and Glob; Bash reads need their own argument patterns.
+    assert {"Read(./.env)", "Read(**/.env)", "Read(**/.env.*)"} <= set(deny)
+    for command in ("cat", "head", "tail", "less", "more", "type", "grep", "rg"):
+        assert f"Bash({command} *.env*)" in deny
 
 
 @pytest.mark.usefixtures("uv_on_path")

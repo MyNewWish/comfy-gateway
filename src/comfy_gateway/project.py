@@ -99,7 +99,19 @@ cd /d "%~dp0"
 uv run cg serve %*
 """
 
-CLAUDE_SETTINGS = {"permissions": {"deny": ["Read(./.env)", "Read(**/.env)"]}}
+ENV_READ_COMMANDS = ("cat", "head", "tail", "less", "more", "type", "grep", "rg")
+CLAUDE_SETTINGS = {
+    "permissions": {
+        # Claude Code applies Read deny rules to Grep and Glob too (Grep()/Glob() rules
+        # do not exist); shell reads need Bash argument patterns, which are best effort.
+        "deny": [
+            "Read(./.env)",
+            "Read(**/.env)",
+            "Read(**/.env.*)",
+            *(f"Bash({command} *.env*)" for command in ENV_READ_COMMANDS),
+        ]
+    }
+}
 
 
 def _env_text(data_dir: str) -> str:
