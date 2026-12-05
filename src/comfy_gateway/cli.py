@@ -13,6 +13,7 @@ from comfy_gateway import __version__
 from comfy_gateway.doctor import run_doctor
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
+from comfy_gateway.setup_cmd import setup_workflow
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.validate_cmd import validate_workflows
 
@@ -86,6 +87,21 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     validate.add_argument("workflows", nargs="*", help="Workflow ids (default: all)")
 
+    setup = commands.add_parser(
+        "setup",
+        parents=[common],
+        help="turn a workflow file, Template or URL into a Workflow and test it",
+        description="Read a Source (a UI- or API-format workflow file, template:<name> for "
+        "one of ComfyUI's official templates, or a URL to JSON, a GitHub or Hugging Face "
+        "file, or a PNG/WebP with an embedded workflow), write its Workflow folder, "
+        "generate and validate the Mapping, and run a Test run.",
+    )
+    setup.add_argument("source", help="a workflow file, template:<name> or a URL")
+    setup.add_argument("--name", help="the Workflow id (default: from the Source)")
+    setup.add_argument(
+        "--timeout", type=float, default=600.0, help="seconds to wait for each test Job"
+    )
+
     test = commands.add_parser(
         "test",
         parents=[common],
@@ -123,6 +139,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(code)
     if args.command == "validate":
         return reporter.finish(validate_workflows(args.workflows, reporter=reporter))
+    if args.command == "setup":
+        return reporter.finish(
+            setup_workflow(args.source, name=args.name, timeout=args.timeout, reporter=reporter)
+        )
     if args.command == "test":
         return reporter.finish(
             test_workflow(args.workflow, timeout=args.timeout, reporter=reporter)

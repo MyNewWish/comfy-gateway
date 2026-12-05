@@ -126,6 +126,13 @@ class FakeComfy:
         entries = [json.loads(line) for line in lines]
         return [e for e in entries if path is None or e["path"] == path]
 
+    def add_template(self, name: str, workflow: dict[str, Any]) -> Path:
+        """Ship an official template, served as `/templates/<name>.json` like ComfyUI does."""
+        path = self.root / comfy_module.TEMPLATES_DIR / f"{name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(workflow))
+        return path
+
     def add_model(self, folder: str, name: str, content: bytes = b"weights") -> Path:
         """Put a model file where ComfyUI would list it (e.g. `checkpoints`, `vae`)."""
         path = self.root / "models" / folder / name

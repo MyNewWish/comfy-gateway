@@ -43,6 +43,8 @@ OUTPUT_IMAGE_NODES = {"SaveImage": "output", "PreviewImage": "temp"}
 OUTPUT_AUDIO_NODES = {"SaveAudio"}
 REQUEST_LOG = "fake_requests.jsonl"
 PID_FILE = "fake_comfy.pid"
+TEMPLATES_DIR = "templates"
+"""Official templates under `<root>/templates/`, served at `/templates/<name>.json`."""
 
 
 @dataclass
@@ -207,6 +209,14 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         return web.json_response(
             {"prompt_id": prompt_id, "number": item["number"], "node_errors": {}}
         )
+
+    @routes.get("/templates/{name}")
+    async def template(request: web.Request) -> web.StreamResponse:
+        base = (root / TEMPLATES_DIR).resolve()
+        path = (base / request.match_info["name"]).resolve()
+        if not path.is_relative_to(base) or not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(path)
 
     @routes.get("/history")
     async def history(_: web.Request) -> web.Response:

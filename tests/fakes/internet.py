@@ -333,6 +333,14 @@ def build_app(net: FakeInternet) -> web.Application:
                 archive.writestr(f"{repo.name}-{repo.commit}/{path}", content)
         return web.Response(body=buffer.getvalue(), content_type="application/zip")
 
+    @routes.get("/github/{owner}/{repo}/raw/{ref}/{path:.+}")
+    async def github_raw(request: web.Request) -> web.Response:
+        repo = github_repo(request)
+        content = repo.files.get(request.match_info["path"])
+        if request.match_info["ref"] not in (repo.commit, "main") or content is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=content)
+
     @routes.get("/github-api/repos/{owner}/{repo}")
     async def github_info(request: web.Request) -> web.Response:
         repo = github_repo(request)
