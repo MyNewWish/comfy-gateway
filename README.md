@@ -1,5 +1,7 @@
 # comfy-gateway
 
+[![CI](https://github.com/MyNewWish/comfy-gateway/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MyNewWish/comfy-gateway/actions/workflows/ci.yml)
+
 Set up local ComfyUI workflows and serve them as an OpenAI-compatible API and MCP server. See the spec in [issue #1](https://github.com/MyNewWish/comfy-gateway/issues/1), the [glossary](GLOSSARY.md) and the [decision records](docs/adr/).
 
 ## Development
