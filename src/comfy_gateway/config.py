@@ -48,6 +48,8 @@ class Config:
     discovery_roots: tuple[Path, ...] | None
     """Folders searched for ComfyUI installs; None means the platform defaults."""
     _secrets: Mapping[str, str] = field(repr=False, compare=False)
+    allowed_input_dirs: tuple[Path, ...] = ()
+    """`ALLOWED_INPUT_DIRS`: the only folders local input paths may come from."""
 
     @classmethod
     def load(cls, project_dir: Path | None = None) -> Config:
@@ -71,6 +73,7 @@ class Config:
             return Path(value) if value else None
 
         roots = get("CG_DISCOVERY_ROOTS")
+        allowed = get("ALLOWED_INPUT_DIRS")
         return cls(
             project_dir=project,
             data_dir=project / (get("CG_DATA_DIR") or DEFAULT_DATA_DIR),
@@ -89,6 +92,9 @@ class Config:
             _secrets={
                 name: value for name in SECRET_NAMES if (value := file_values.get(name, "").strip())
             },
+            allowed_input_dirs=(
+                tuple(project / p for p in allowed.split(os.pathsep) if p) if allowed else ()
+            ),
         )
 
     def secret(self, name: str) -> str | None:

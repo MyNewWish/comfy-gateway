@@ -31,6 +31,7 @@ class ExitCode(IntEnum):
     NEEDS_APPROVAL = 5
     VALIDATION_FAILED = 6
     COMFY_DOWN = 7
+    TEST_FAILED = 8
 
 
 @dataclass(frozen=True)

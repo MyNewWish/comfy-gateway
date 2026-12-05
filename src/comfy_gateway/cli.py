@@ -12,6 +12,7 @@ from pathlib import Path
 from comfy_gateway import __version__
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
+from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.validate_cmd import validate_workflows
 
 
@@ -51,6 +52,19 @@ def _build_parser() -> argparse.ArgumentParser:
         "ComfyUI's node definitions.",
     )
     validate.add_argument("workflows", nargs="*", help="Workflow ids (default: all)")
+
+    test = commands.add_parser(
+        "test",
+        parents=[common],
+        help="run a Workflow with its test overrides and Fixtures and check the outputs",
+        description="Test run: run a Workflow twice (two seeds) with its test overrides and "
+        "Fixtures, check output types, dimensions and durations, and keep the results in "
+        "the Data folder.",
+    )
+    test.add_argument("workflow", help="the Workflow id")
+    test.add_argument(
+        "--timeout", type=float, default=600.0, help="seconds to wait for each Job (default 600)"
+    )
     return parser
 
 
@@ -67,4 +81,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(code)
     if args.command == "validate":
         return reporter.finish(validate_workflows(args.workflows, reporter=reporter))
+    if args.command == "test":
+        return reporter.finish(
+            test_workflow(args.workflow, timeout=args.timeout, reporter=reporter)
+        )
     parser.error(f"unknown command {args.command}")
