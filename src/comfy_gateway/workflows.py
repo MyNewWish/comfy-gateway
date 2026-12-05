@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from comfy_gateway.jsonfile import write_json
 from comfy_gateway.mapping import Mapping, MappingError
 
 WORKFLOW_FILE = "workflow.json"
@@ -34,8 +35,7 @@ class WorkflowFolder:
         return Mapping.from_dict(_read_json(self.path / MAPPING_FILE))
 
     def save_mapping(self, mapping: Mapping) -> None:
-        text = json.dumps(mapping.to_dict(), indent=2, ensure_ascii=False) + "\n"
-        (self.path / MAPPING_FILE).write_text(text, encoding="utf-8")
+        write_json(self.path / MAPPING_FILE, mapping.to_dict())
 
 
 def list_workflows(workflows_dir: Path) -> list[WorkflowFolder]:

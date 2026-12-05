@@ -33,7 +33,6 @@ Test run, 9 downloads await confirmation, 10 ComfyUI busy (restart refused).
 
 from __future__ import annotations
 
-import json
 import shutil
 from collections.abc import Mapping
 from pathlib import Path
@@ -43,6 +42,7 @@ from comfy_gateway import mapping
 from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.commands import load_config, node_definitions, require_comfy
 from comfy_gateway.config import Config
+from comfy_gateway.jsonfile import write_json
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
@@ -185,7 +185,7 @@ def setup_workflow(
             reporter.item(conflict.code, workflow_id, **conflict.fields())
         loaded = merged.mapping
     folder.path.mkdir(parents=True, exist_ok=True)
-    _write_json(folder.path / WORKFLOW_FILE, graph)
+    write_json(folder.path / WORKFLOW_FILE, graph)
     manifest.save(folder.path / MANIFEST_FILE)
     folder.save_mapping(loaded)
     reporter.item("WROTE", folder.path.as_posix(), params=",".join(loaded.params))
@@ -270,7 +270,7 @@ def setup_from_manifest(
             reporter.item("INVALID_CATALOG", "catalog.json", detail=str(error))
             return ExitCode.ERROR
         node_defs = prepared.node_defs
-        _write_json(folder.path / WORKFLOW_FILE, graph)
+        write_json(folder.path / WORKFLOW_FILE, graph)
         manifest.save(folder.path / MANIFEST_FILE)
         if prepared.code != ExitCode.OK:
             worst = worst or prepared.code
@@ -327,7 +327,3 @@ def _copy_fixtures(fixtures: tuple[Path, ...], dest: Path, reporter: Reporter) -
             dest.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(fixture, target)
         reporter.item("FIXTURE", target.as_posix())
-
-
-def _write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

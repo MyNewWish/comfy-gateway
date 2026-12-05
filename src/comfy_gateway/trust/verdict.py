@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from comfy_gateway.config import Config
+from comfy_gateway.jsonfile import write_json
 
 VERDICTS = ("low", "review", "high")
 """Worst last. A verdict informs an Approval; no verdict ever grants one."""
@@ -27,8 +28,7 @@ def report_path(config: Config, kind: str, subject: str, pin: str) -> Path:
 
 
 def save_report(path: Path, report: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_json(path, report)
 
 
 def load_report(path: Path) -> dict[str, Any] | None:

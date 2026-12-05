@@ -31,7 +31,7 @@ from typing import Any, cast
 from comfy_gateway.commands import load_config
 from comfy_gateway.config import Config, is_local_url
 from comfy_gateway.jobs import JOB_FILE
-from comfy_gateway.jobs.inputs import UPLOAD_CACHE, UPLOAD_SUBFOLDER
+from comfy_gateway.jobs.inputs import UPLOAD_SUBFOLDER, UploadCache
 from comfy_gateway.output import ExitCode, Reporter
 
 _AGE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([smhdw])\s*$")
@@ -76,8 +76,8 @@ def collect_garbage(
     cutoff = (now if now is not None else time.time()) - seconds
 
     in_use = _inputs_of_recent_jobs(config, cutoff, reporter)
-    cache_file = config.inputs_dir / UPLOAD_CACHE
-    cache = _read_cache(cache_file)
+    uploads = UploadCache(config.inputs_dir)
+    cache = uploads.read()
     comfy_input = _local_comfy_input(config, reporter)
 
     candidates: dict[str, _Candidate] = {}
@@ -96,7 +96,7 @@ def collect_garbage(
             candidates.setdefault(sha256, _Candidate(sha256)).comfy_files.append((url, file))
 
     removed = kept = freed = 0
-    cache_changed = False
+    dropped: list[tuple[str, str]] = []
     code = "WOULD_REMOVE" if dry_run else "REMOVED"
     for sha256, candidate in sorted(candidates.items()):
         if sha256 in in_use or candidate.newest_mtime() >= cutoff:
@@ -112,11 +112,14 @@ def collect_garbage(
             reporter.item(code, str(path), where=where, sha256=sha256, bytes=str(size))
             removed += 1
             freed += size
-        for url, _ in candidate.comfy_files:
-            if not dry_run and cache.get(url, {}).pop(sha256, None) is not None:
-                cache_changed = True
-    if cache_changed:
-        _write_cache(cache_file, {url: e for url, e in cache.items() if e})
+        if not dry_run:
+            dropped += [(url, sha256) for url, _ in candidate.comfy_files]
+    if dropped:
+        with uploads.lock:  # re-read: a Job may have uploaded meanwhile
+            cache = uploads.read()
+            for url, sha256 in dropped:
+                cache.get(url, {}).pop(sha256, None)
+            uploads.write(cache)
 
     reporter.item(
         "GC",
@@ -187,25 +190,3 @@ def _inside(folder: Path, name: str) -> Path | None:
     if not path.is_relative_to((folder / UPLOAD_SUBFOLDER).resolve()):
         return None
     return path
-
-
-def _read_cache(cache_file: Path) -> dict[str, dict[str, str]]:
-    try:
-        data: Any = json.loads(cache_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(data, dict):
-        return {}
-    cache: dict[str, dict[str, str]] = {}
-    for url, entries in cast(dict[Any, Any], data).items():
-        if isinstance(entries, dict):
-            cache[str(url)] = {
-                str(k): v for k, v in cast(dict[Any, Any], entries).items() if isinstance(v, str)
-            }
-    return cache
-
-
-def _write_cache(cache_file: Path, cache: dict[str, dict[str, str]]) -> None:
-    partial = cache_file.with_suffix(".gc.part")
-    partial.write_text(json.dumps(cache, indent=2), encoding="utf-8")
-    partial.replace(cache_file)

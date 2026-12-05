@@ -25,6 +25,7 @@ from typing import Any, cast
 
 from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.jobs.media import EXTENSIONS, sniff
+from comfy_gateway.jsonfile import write_json
 
 UPLOAD_SUBFOLDER = "cg"
 UPLOAD_CACHE = "uploaded.json"
@@ -108,19 +109,52 @@ class InputStore:
         return StoredInput(digest, path, source)
 
 
+class UploadCache:
+    """`<Data>/inputs/uploaded.json`: `{comfy_url: {sha256: uploaded name}}`.
+
+    The only reader and writer of that file (Jobs record uploads, `cg gc` prunes
+    them). Hold `lock` around a read-modify-write.
+    """
+
+    lock = threading.Lock()
+
+    def __init__(self, inputs_dir: Path) -> None:
+        self.path = inputs_dir / UPLOAD_CACHE
+
+    def read(self) -> dict[str, dict[str, str]]:
+        """The cache; empty when missing or unreadable. Entries that are not names are dropped."""
+        try:
+            data: Any = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        cache: dict[str, dict[str, str]] = {}
+        for url, entries in cast(dict[Any, Any], data).items():
+            if isinstance(entries, dict):
+                cache[str(url)] = {
+                    str(k): v
+                    for k, v in cast(dict[Any, Any], entries).items()
+                    if isinstance(v, str)
+                }
+        return cache
+
+    def write(self, cache: dict[str, dict[str, str]]) -> None:
+        """Replace the cache, dropping ComfyUIs with no entries left."""
+        write_json(self.path, {url: e for url, e in cache.items() if e}, atomic=True)
+
+
 class Uploader:
     """Uploads stored inputs to one ComfyUI, once per content hash."""
 
-    _lock = threading.Lock()
-
     def __init__(self, client: ComfyClient, inputs_dir: Path) -> None:
         self.client = client
-        self.cache_file = inputs_dir / UPLOAD_CACHE
+        self.cache = UploadCache(inputs_dir)
 
     def upload(self, stored: StoredInput) -> str:
         """The name to put in the workflow (`cg/<hash>.<ext>`), uploading if not yet done."""
-        with self._lock:
-            cache = self._read()
+        with self.cache.lock:
+            cache = self.cache.read()
             known = cache.get(self.client.url, {}).get(stored.sha256)
             if known:
                 return known
@@ -131,21 +165,8 @@ class Uploader:
                 overwrite=False,
             )
             cache.setdefault(self.client.url, {})[stored.sha256] = name
-            self._write(cache)
+            self.cache.write(cache)
             return name
-
-    def _read(self) -> dict[str, dict[str, str]]:
-        try:
-            data: Any = json.loads(self.cache_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return cast(dict[str, dict[str, str]], data) if isinstance(data, dict) else {}
-
-    def _write(self, cache: dict[str, dict[str, str]]) -> None:
-        self.cache_file.parent.mkdir(parents=True, exist_ok=True)
-        partial = self.cache_file.with_suffix(".part")
-        partial.write_text(json.dumps(cache, indent=2), encoding="utf-8")
-        partial.replace(self.cache_file)
 
 
 def _looks_like_path(value: str) -> bool:

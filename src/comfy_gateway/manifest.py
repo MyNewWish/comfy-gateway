@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from comfy_gateway.jsonfile import write_json
 from comfy_gateway.sources import ModelLink
 
 
@@ -45,8 +46,7 @@ class Manifest:
         return cls(cast(dict[str, Any], data))
 
     def save(self, path: Path) -> None:
-        text = json.dumps(self.data, indent=2, ensure_ascii=False) + "\n"
-        path.write_text(text, encoding="utf-8")
+        write_json(path, self.data)
 
     @property
     def models(self) -> list[dict[str, Any]]:

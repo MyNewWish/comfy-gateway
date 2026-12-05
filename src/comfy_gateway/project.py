@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import comfy_gateway
-from comfy_gateway import __version__
+from comfy_gateway import __version__, jsonfile
 from comfy_gateway.config import (
     DEFAULT_DATA_DIR,
     ENV_FILE,
@@ -160,7 +160,7 @@ def init_project(
     scaffold.file("pyproject.toml", pyproject)
     scaffold.file("serve.sh", SERVE_SH, executable=True)
     scaffold.file("serve.bat", SERVE_BAT, newline="\r\n")
-    scaffold.file(".claude/settings.json", json.dumps(CLAUDE_SETTINGS, indent=2) + "\n")
+    scaffold.file(".claude/settings.json", jsonfile.dumps(CLAUDE_SETTINGS))
     reporter.item("OK", project.as_posix())
     return ExitCode.OK
 

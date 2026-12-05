@@ -16,7 +16,6 @@ vary, then `PASS <workflow> dir=...` or `FAIL <workflow> problems=<n> dir=...`.
 from __future__ import annotations
 
 import hashlib
-import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +24,7 @@ from typing import Any
 from comfy_gateway.comfy_client import ComfyRejected, ComfyUnavailable
 from comfy_gateway.commands import load_config, require_comfy
 from comfy_gateway.jobs import BUNDLED_FIXTURES, Job, JobError, Jobs, probe
+from comfy_gateway.jsonfile import write_json
 from comfy_gateway.mapping import Mapping, MappingError
 from comfy_gateway.mapping.resolve import MAX_RANDOM_SEED
 from comfy_gateway.mapping.schema import MEDIA_TYPES
@@ -216,7 +216,7 @@ def _finish(
             "problems": [{"code": p.code, **p.fields()} for p in problems],
             "jobs": sorted(p.parent.name for p in run_dir.glob("*/job.json")),
         }
-        (run_dir / RESULT_FILE).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        write_json(run_dir / RESULT_FILE, result)
     if problems:
         reporter.item("FAIL", name, problems=str(len(problems)), **where)
         return ExitCode.TEST_FAILED

@@ -28,6 +28,7 @@ from comfy_gateway import mapping
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
 from comfy_gateway.config import NO_COMFY_URL, Config
 from comfy_gateway.jobs.inputs import InputStore, StoredInput, Uploader
+from comfy_gateway.jsonfile import write_json
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.mapping.schema import MEDIA_TYPES, RANDOM
 from comfy_gateway.workflows import WorkflowFolder
@@ -122,9 +123,7 @@ class Job:
             f.write(f"{stamp} {message}\n")
 
     def save(self) -> None:
-        self.folder.mkdir(parents=True, exist_ok=True)
-        text = json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n"
-        (self.folder / JOB_FILE).write_text(text, encoding="utf-8")
+        write_json(self.folder / JOB_FILE, self.to_dict())
 
 
 @dataclass(frozen=True)
