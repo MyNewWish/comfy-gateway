@@ -1,0 +1,24 @@
+{
+  "system": {
+    "os": "nt",
+    "ram_total": 68447248384,
+    "ram_free": 41203482624,
+    "comfyui_version": "0.3.75",
+    "required_frontend_version": "1.32.9",
+    "python_version": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "pytorch_version": "2.8.0+cu128",
+    "embedded_python": true,
+    "argv": ["ComfyUI\\main.py", "--windows-standalone-build"]
+  },
+  "devices": [
+    {
+      "name": "cuda:0 NVIDIA GeForce RTX 4090 : cudaMallocAsync",
+      "type": "cuda",
+      "index": 0,
+      "vram_total": 25756696576,
+      "vram_free": 24110956544,
+      "torch_vram_total": 0,
+      "torch_vram_free": 0
+    }
+  ]
+}

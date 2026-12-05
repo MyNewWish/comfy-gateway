@@ -1,0 +1,227 @@
+"""Pytest fixtures for the fakes at the gateway's process and network boundaries.
+
+- `fake_internet`: Hugging Face, GitHub, Manager DB and Registry on one local server.
+- `fake_comfy_launcher`: a fake ComfyUI that is *not* running yet, plus a launcher
+  script suitable for `COMFY_LAUNCHER`; for tests of launch, restart and wait.
+- `fake_comfy`: a fake ComfyUI already running; stopped at teardown.
+- `fake_nvidia_smi`: a fake `nvidia-smi` first on PATH.
+- `project_dir`: a Project folder whose `.env` points at the fakes that a test also requests.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from fakes import comfy as comfy_module
+from fakes import internet as internet_module
+from fakes import nvidia_smi as nvidia_smi_module
+from fakes.internet import FakeInternet
+
+FAKES_DIR = Path(__file__).parent
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def write_script(path: Path, posix: str, windows: str) -> Path:
+    """Write an executable wrapper: `<path>.bat` on Windows, `<path>` elsewhere."""
+    if sys.platform == "win32":
+        path = path.with_suffix(".bat")
+        path.write_text(windows, newline="\r\n")
+    else:
+        path.write_text(posix, newline="\n")
+        path.chmod(0o755)
+    return path
+
+
+@dataclass
+class FakeComfy:
+    root: Path
+    port: int
+    launcher: Path
+    """A script that starts this fake ComfyUI; set it as COMFY_LAUNCHER."""
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    @property
+    def pid(self) -> int | None:
+        pid_file = self.root / comfy_module.PID_FILE
+        return int(pid_file.read_text()) if pid_file.exists() else None
+
+    def start(self) -> None:
+        """Start it as the gateway would, through the launcher script, and wait until up."""
+        subprocess.Popen(
+            [str(self.launcher)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.wait_until_up()
+
+    def wait_until_up(self, timeout: float = 20.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.is_up():
+                return
+            time.sleep(0.1)
+        raise TimeoutError(f"fake ComfyUI did not come up on {self.url}")
+
+    def is_up(self) -> bool:
+        try:
+            with urllib.request.urlopen(f"{self.url}/__fake__/requests", timeout=1):
+                return True
+        except (OSError, urllib.error.URLError):
+            return False
+
+    def stop(self) -> None:
+        pid = self.pid
+        if pid is None:
+            return
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGTERM)
+        deadline = time.monotonic() + 10
+        while self.is_up() and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+    def configure(self, **settings: Any) -> None:
+        """Change behaviour: `stall=True` (requests hang, a busy ComfyUI), `exec_delay=<s>`."""
+        request = urllib.request.Request(
+            f"{self.url}/__fake__/config",
+            data=json.dumps(settings).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=5):
+            pass
+
+    def requests(self, path: str | None = None) -> list[dict[str, Any]]:
+        """Requests the fake has received (method, path, query, json), oldest first."""
+        log = self.root / comfy_module.REQUEST_LOG
+        lines = log.read_text().splitlines() if log.exists() else []
+        entries = [json.loads(line) for line in lines]
+        return [e for e in entries if path is None or e["path"] == path]
+
+    def add_model(self, folder: str, name: str, content: bytes = b"weights") -> Path:
+        """Put a model file where ComfyUI would list it (e.g. `checkpoints`, `vae`)."""
+        path = self.root / "models" / folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        return path
+
+
+DRIVER_FAILURE = "NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver."
+
+
+@dataclass
+class FakeNvidiaSmi:
+    bin_dir: Path
+    state_file: Path
+
+    def set_gpus(self, *gpus: dict[str, Any]) -> None:
+        """Set the GPUs, keyed by `--query-gpu` field names.
+
+        For example name, memory.total (MiB), driver_version, compute_cap.
+        """
+        self.state_file.write_text(json.dumps({"gpus": list(gpus)}))
+
+    def fail(self, message: str = DRIVER_FAILURE) -> None:
+        self.state_file.write_text(json.dumps({"gpus": [], "exit_code": 9, "error": message}))
+
+
+RTX_4090 = {
+    "name": "NVIDIA GeForce RTX 4090",
+    "memory.total": 24564,
+    "memory.used": 1200,
+    "memory.free": 23364,
+    "driver_version": "581.57",
+    "compute_cap": "8.9",
+    "uuid": "GPU-00000000-0000-0000-0000-000000004090",
+}
+
+
+@pytest.fixture
+def fake_internet() -> Iterator[FakeInternet]:
+    yield from internet_module.serve()
+
+
+@pytest.fixture
+def fake_comfy_launcher(tmp_path: Path) -> Iterator[FakeComfy]:
+    root = tmp_path / "fake-comfy"
+    root.mkdir()
+    port = free_port()
+    command = f'"{sys.executable}" "{comfy_module.__file__}" --port {port} --root "{root}"'
+    launcher = write_script(
+        tmp_path / "launch-comfy",
+        posix=f"#!/bin/sh\nexec {command}\n",
+        windows=f"@echo off\r\n{command}\r\n",
+    )
+    fake = FakeComfy(root=root, port=port, launcher=launcher)
+    try:
+        yield fake
+    finally:
+        fake.stop()
+
+
+@pytest.fixture
+def fake_comfy(fake_comfy_launcher: FakeComfy) -> FakeComfy:
+    fake_comfy_launcher.start()
+    return fake_comfy_launcher
+
+
+@pytest.fixture
+def fake_nvidia_smi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeNvidiaSmi:
+    bin_dir = tmp_path / "fake-bin"
+    bin_dir.mkdir()
+    state = bin_dir / "nvidia-smi.json"
+    script = nvidia_smi_module.__file__
+    write_script(
+        bin_dir / "nvidia-smi",
+        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{state}" "$@"\n',
+        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{state}" %*\r\n',
+    )
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    fake = FakeNvidiaSmi(bin_dir, state)
+    fake.set_gpus(RTX_4090)
+    return fake
+
+
+@pytest.fixture
+def project_dir(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
+    """A minimal Project folder whose `.env` points at whichever fakes the test uses."""
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "workflows").mkdir()
+    env = {"CG_DATA_DIR": "data", "CG_DISCOVERY_ROOTS": str(tmp_path / "discovery")}
+    if "fake_internet" in request.fixturenames:
+        env.update(request.getfixturevalue("fake_internet").env())
+    if "fake_comfy" in request.fixturenames or "fake_comfy_launcher" in request.fixturenames:
+        fake: FakeComfy = request.getfixturevalue("fake_comfy_launcher")
+        env.update({"COMFY_URL": fake.url, "COMFY_LAUNCHER": str(fake.launcher)})
+    (project / ".env").write_text("".join(f"{k}={v}\n" for k, v in env.items()))
+    return project
+
+
+def which_nvidia_smi() -> str | None:
+    """How the gateway must locate nvidia-smi (the fake is a script on Windows)."""
+    return shutil.which("nvidia-smi")

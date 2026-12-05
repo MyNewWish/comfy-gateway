@@ -11,11 +11,13 @@ cg = "comfy_gateway.cli:main"
 
 [dependency-groups]
 dev = [
+    "aiohttp>=3.10",
     "pre-commit>=4",
     "pyright>=1.1.400",
     "pytest>=8",
     "pytest-asyncio>=0.25",
     "ruff>=0.12",
+    "tomli>=2 ; python_full_version < '3.11'",
 ]
 
 [build-system]
@@ -41,6 +43,7 @@ include = ["src", "tests"]
 pythonVersion = "3.10"
 typeCheckingMode = "basic"
 strict = ["src/comfy_gateway"]
+extraPaths = ["src", "tests"]
 venvPath = "."
 venv = ".venv"
 
@@ -48,7 +51,8 @@ venv = ".venv"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-ra --strict-markers -p pytester"
+pythonpath = ["tests"]
+addopts = "-ra --strict-markers -p pytester -p fakes.plugin"
 markers = [
     "gpu: runs against a real ComfyUI and GPU (opt-in: pytest -m gpu)",
 ]

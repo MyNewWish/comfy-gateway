@@ -1,0 +1,31 @@
+{
+  "folders": [
+    "checkpoints",
+    "loras",
+    "vae",
+    "text_encoders",
+    "diffusion_models",
+    "clip_vision",
+    "style_models",
+    "embeddings",
+    "diffusers",
+    "vae_approx",
+    "controlnet",
+    "gligen",
+    "upscale_models",
+    "latent_upscale_models",
+    "hypernetworks",
+    "photomaker",
+    "classifiers",
+    "model_patches",
+    "audio_encoders"
+  ],
+  "loader_fields": {
+    "CheckpointLoaderSimple.ckpt_name": "checkpoints",
+    "UNETLoader.unet_name": "diffusion_models",
+    "CLIPLoader.clip_name": "text_encoders",
+    "VAELoader.vae_name": "vae",
+    "LoraLoader.lora_name": "loras",
+    "LoadImage.image": "input"
+  }
+}

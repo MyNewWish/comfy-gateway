@@ -18,3 +18,11 @@ uv run pytest -m gpu        # opt-in: tests against a real ComfyUI and GPU
 ```
 
 Optional: `uv run pre-commit install` runs ruff and pyright on every commit.
+
+### CLI output contract
+
+Every `cg` command prints one line per item: an upper-case code, a subject and optional `key=value` fields (values with spaces are JSON-quoted), e.g. `CREATED .env` or `MISSING_UV uv install="..."`. With `--json`, a final line holds `{"command", "ok", "exit_code", "items"}`. Exit codes (`comfy_gateway.output.ExitCode`): 0 ok, 1 error, 2 usage, 3 missing uv, 4 missing secret, 5 needs approval, 6 validation failed, 7 ComfyUI down.
+
+### Test fakes
+
+`tests/fakes/` holds the fakes every slice tests against, loaded as pytest fixtures (`fake_comfy`, `fake_comfy_launcher`, `fake_internet`, `fake_nvidia_smi`, `project_dir`). The fake ComfyUI replays responses in `tests/fakes/recorded/`; refresh them from a real ComfyUI with `uv run python tests/fakes/record_comfy.py http://127.0.0.1:8188`.

@@ -1,0 +1,80 @@
+"""The CLI output contract shared by every `cg` command.
+
+Each item is one line on stdout: an upper-case code, a subject, then optional
+`key=value` fields, for example::
+
+    CREATED .env
+    MISSING_SECRET HF_TOKEN url=https://huggingface.co/black-forest-labs/FLUX.1-dev
+    MISSING_UV uv install="curl -LsSf https://astral.sh/uv/install.sh | sh"
+
+Values containing spaces, quotes or `=` are double-quoted with JSON escaping.
+With `--json`, a final line holds a JSON summary of the command, its exit code
+and every item. Each blocking reason has its own exit code so callers branch on
+the code rather than on prose.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass, field
+from enum import IntEnum
+from typing import TextIO
+
+
+class ExitCode(IntEnum):
+    OK = 0
+    ERROR = 1
+    USAGE = 2
+    MISSING_UV = 3
+    MISSING_SECRET = 4
+    NEEDS_APPROVAL = 5
+    VALIDATION_FAILED = 6
+    COMFY_DOWN = 7
+
+
+@dataclass(frozen=True)
+class Item:
+    code: str
+    subject: str
+    fields: dict[str, str] = field(default_factory=dict[str, str])
+
+    def line(self) -> str:
+        parts = [self.code, _quote(self.subject)]
+        parts += [f"{key}={_quote(value)}" for key, value in self.fields.items()]
+        return " ".join(parts)
+
+    def as_json(self) -> dict[str, str]:
+        return {"code": self.code, "subject": self.subject, **self.fields}
+
+
+def _quote(value: str) -> str:
+    if value and not any(c.isspace() or c in '"=' for c in value):
+        return value
+    return json.dumps(value)
+
+
+class Reporter:
+    """Prints items as they happen and, with `json_summary`, a final JSON line."""
+
+    def __init__(self, command: str, *, json_summary: bool, out: TextIO | None = None) -> None:
+        self.command = command
+        self.json_summary = json_summary
+        self._out = out
+        self.items: list[Item] = []
+
+    def item(self, code: str, subject: str, **fields: str) -> None:
+        item = Item(code, subject, fields)
+        self.items.append(item)
+        print(item.line(), file=self._out or sys.stdout)
+
+    def finish(self, exit_code: ExitCode) -> ExitCode:
+        if self.json_summary:
+            summary = {
+                "command": self.command,
+                "ok": exit_code == ExitCode.OK,
+                "exit_code": int(exit_code),
+                "items": [item.as_json() for item in self.items],
+            }
+            print(json.dumps(summary), file=self._out or sys.stdout)
+        return exit_code
