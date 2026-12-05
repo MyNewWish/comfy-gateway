@@ -23,7 +23,8 @@ from urllib.parse import urlsplit
 
 from comfy_gateway import host
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable, State, health
-from comfy_gateway.config import REMOTE_DISABLED, Config, ConfigError
+from comfy_gateway.commands import load_config, require_comfy
+from comfy_gateway.config import REMOTE_DISABLED, Config
 from comfy_gateway.output import ExitCode, Reporter
 
 RESTART_TIMEOUT = 360.0
@@ -40,10 +41,10 @@ def restart_comfy(
     force: bool = False,
     timeout: float = RESTART_TIMEOUT,
 ) -> ExitCode:
-    url = config.comfy_url
-    if url is None:
-        reporter.item("COMFY_DOWN", "-", detail="COMFY_URL is not set; run `cg doctor`")
+    target = require_comfy(config, reporter)
+    if target is None:
         return ExitCode.COMFY_DOWN
+    url = target.url
     if config.comfy_is_remote:
         reporter.item("REMOTE", url, disabled="restart", note=REMOTE_DISABLED)
         return ExitCode.ERROR
@@ -129,9 +130,7 @@ def _wait_up(url: str, method: str, started: float, timeout: float, reporter: Re
 
 def restart_command(*, force: bool, timeout: float, reporter: Reporter) -> ExitCode:
     """`cg restart [--force] [--timeout S]`."""
-    try:
-        config = Config.load()
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter)
+    if config is None:
         return ExitCode.ERROR
     return restart_comfy(config, reporter, force=force, timeout=timeout)

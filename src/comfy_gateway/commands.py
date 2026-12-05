@@ -14,10 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
-from comfy_gateway.config import Config, ConfigError
+from comfy_gateway.config import NO_COMFY_URL, Config, ConfigError
 from comfy_gateway.output import Reporter
-
-NO_COMFY_URL = "COMFY_URL is not set; run `cg doctor`"
 
 
 def load_config(reporter: Reporter, project_dir: Path | None = None) -> Config | None:

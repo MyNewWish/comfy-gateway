@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from comfy_gateway.comfy_client import ComfyRejected, ComfyUnavailable
-from comfy_gateway.config import Config, ConfigError
+from comfy_gateway.commands import load_config, require_comfy
 from comfy_gateway.jobs import BUNDLED_FIXTURES, Job, JobError, Jobs, probe
 from comfy_gateway.mapping import Mapping, MappingError
 from comfy_gateway.mapping.resolve import MAX_RANDOM_SEED
@@ -50,10 +50,8 @@ class Problem:
 
 
 def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
-    try:
-        config = Config.load()
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter)
+    if config is None:
         return ExitCode.ERROR
     folder = WorkflowFolder(config.workflows_dir / name)
     if not folder.path.is_dir():
@@ -81,8 +79,7 @@ def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
     if problems:
         return _finish(reporter, name, problems, None)
 
-    if not config.comfy_url:
-        reporter.item("COMFY_DOWN", "-", detail="COMFY_URL is not set; run `cg doctor`")
+    if require_comfy(config, reporter) is None:
         return ExitCode.COMFY_DOWN
     run_dir = _run_dir(config.test_runs_dir / name)
     try:

@@ -19,8 +19,8 @@ from pathlib import Path
 import anyio
 from mcp.server.stdio import stdio_server
 
-from comfy_gateway.comfy_client import ComfyUnavailable
-from comfy_gateway.config import Config, ConfigError
+from comfy_gateway.commands import load_config, require_comfy
+from comfy_gateway.config import Config
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.server.gateway import Gateway
 from comfy_gateway.server.mcp_server import create_mcp
@@ -28,16 +28,12 @@ from comfy_gateway.server.serve_cmd import LOG_FORMAT, gateway_log_handler
 
 
 def mcp_stdio(project: Path | None, *, reporter: Reporter) -> ExitCode:
-    try:
-        config = Config.load(project)
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter, project)
+    if config is None:
         return ExitCode.ERROR
-    try:
-        gateway = Gateway(config)
-    except ComfyUnavailable as error:
-        reporter.item("COMFY_DOWN", "-", detail=str(error))
+    if require_comfy(config, reporter) is None:
         return ExitCode.COMFY_DOWN
+    gateway = Gateway(config)
 
     handlers = _start_logging(config)
     server = create_mcp(gateway)

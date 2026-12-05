@@ -40,8 +40,9 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from comfy_gateway import mapping
-from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
-from comfy_gateway.config import Config, ConfigError
+from comfy_gateway.comfy_client import ComfyClient
+from comfy_gateway.commands import load_config, node_definitions, require_comfy
+from comfy_gateway.config import Config
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
@@ -70,19 +71,12 @@ def setup_workflow(
     stdin: TextIO | None = None,
     force: bool = False,
 ) -> ExitCode:
-    try:
-        config = Config.load()
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter)
+    if config is None:
         return ExitCode.ERROR
-    if not config.comfy_url:
-        reporter.item("COMFY_DOWN", "-", detail="COMFY_URL is not set; run `cg doctor`")
-        return ExitCode.COMFY_DOWN
-    comfy = ComfyClient(config.comfy_url)
-    try:
-        node_defs = comfy.object_info()
-    except ComfyUnavailable as error:
-        reporter.item("COMFY_DOWN", config.comfy_url, detail=str(error))
+    comfy = require_comfy(config, reporter)
+    node_defs = None if comfy is None else node_definitions(comfy, reporter)
+    if comfy is None or node_defs is None:
         return ExitCode.COMFY_DOWN
 
     # 1. Source
@@ -224,19 +218,12 @@ def setup_from_manifest(
     force: bool = False,
 ) -> ExitCode:
     """Recreate the Node packs and models of one or every Workflow from its Manifest."""
-    try:
-        config = Config.load()
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter)
+    if config is None:
         return ExitCode.ERROR
-    if not config.comfy_url:
-        reporter.item("COMFY_DOWN", "-", detail="COMFY_URL is not set; run `cg doctor`")
-        return ExitCode.COMFY_DOWN
-    comfy = ComfyClient(config.comfy_url)
-    try:
-        node_defs = comfy.object_info()
-    except ComfyUnavailable as error:
-        reporter.item("COMFY_DOWN", config.comfy_url, detail=str(error))
+    comfy = require_comfy(config, reporter)
+    node_defs = None if comfy is None else node_definitions(comfy, reporter)
+    if comfy is None or node_defs is None:
         return ExitCode.COMFY_DOWN
     folders = list_workflows(config.workflows_dir)
     if workflow is not None:

@@ -22,8 +22,7 @@ from pathlib import Path
 
 import uvicorn
 
-from comfy_gateway.comfy_client import ComfyUnavailable
-from comfy_gateway.config import Config, ConfigError
+from comfy_gateway.commands import load_config, require_comfy
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.server.app import create_app
 from comfy_gateway.server.client_config import print_client_config
@@ -43,10 +42,8 @@ def serve(
     reporter: Reporter,
     print_config: bool = False,
 ) -> ExitCode:
-    try:
-        config = Config.load(project)
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter, project)
+    if config is None:
         return ExitCode.ERROR
     host = host or config.serve_host
     port = port or config.serve_port
@@ -61,11 +58,9 @@ def serve(
     if print_config:
         print_client_config(config, host=host, port=port, reporter=reporter)
         return ExitCode.OK
-    try:
-        gateway = Gateway(config)
-    except ComfyUnavailable as error:
-        reporter.item("COMFY_DOWN", "-", detail=str(error))
+    if require_comfy(config, reporter) is None:
         return ExitCode.COMFY_DOWN
+    gateway = Gateway(config)
 
     handlers = _start_logging(config.logs_dir)
     try:

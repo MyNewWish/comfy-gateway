@@ -36,6 +36,7 @@ from typing import Any, TextIO
 
 from comfy_gateway import host, trust
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
+from comfy_gateway.commands import node_definitions
 from comfy_gateway.config import REMOTE_DISABLED, Config
 from comfy_gateway.fetcher import (
     AuthRequired,
@@ -233,11 +234,10 @@ def prepare_models(
         return Prepared(code, node_defs)
     missing = landed
 
-    try:
-        node_defs = comfy.object_info()
-    except ComfyUnavailable as error:
-        reporter.item("COMFY_DOWN", comfy.url, detail=str(error))
+    reloaded = node_definitions(comfy, reporter)
+    if reloaded is None:
         return Prepared(ExitCode.COMFY_DOWN, node_defs)
+    node_defs = reloaded
     for item in missing:
         requirement = item.requirement
         options = [o for n, i in requirement.binds for o in _options(node_defs, graph, n, i)]

@@ -11,18 +11,15 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from comfy_gateway import mapping
-from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
-from comfy_gateway.config import Config, ConfigError
+from comfy_gateway.commands import load_config, node_definitions, require_comfy
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.workflows import WorkflowFolder, list_workflows
 
 
 def validate_workflows(names: Sequence[str], *, reporter: Reporter) -> ExitCode:
-    try:
-        config = Config.load()
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter)
+    if config is None:
         return ExitCode.ERROR
 
     folders = list_workflows(config.workflows_dir)
@@ -38,13 +35,9 @@ def validate_workflows(names: Sequence[str], *, reporter: Reporter) -> ExitCode:
         reporter.item("NO_WORKFLOWS", str(config.workflows_dir))
         return ExitCode.OK
 
-    if not config.comfy_url:
-        reporter.item("COMFY_DOWN", "-", detail="COMFY_URL is not set; run `cg doctor`")
-        return ExitCode.COMFY_DOWN
-    try:
-        node_defs = ComfyClient(config.comfy_url).object_info()
-    except ComfyUnavailable as error:
-        reporter.item("COMFY_DOWN", config.comfy_url, detail=str(error))
+    comfy = require_comfy(config, reporter)
+    node_defs = None if comfy is None else node_definitions(comfy, reporter)
+    if node_defs is None:
         return ExitCode.COMFY_DOWN
 
     failed = False

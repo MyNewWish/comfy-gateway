@@ -189,6 +189,7 @@ REMOTE_DISABLED = (
     "models and node packs and restarting ComfyUI are disabled; do those by hand on that "
     "machine, then run `cg doctor` again"
 )
+NO_COMFY_URL = "COMFY_URL is not set; run `cg doctor`"
 
 
 def is_local_url(url: str) -> bool:

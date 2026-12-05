@@ -26,7 +26,8 @@ from __future__ import annotations
 import re
 from typing import Any, TextIO
 
-from comfy_gateway.config import Config, ConfigError
+from comfy_gateway.commands import load_config
+from comfy_gateway.config import Config
 from comfy_gateway.models.catalog import basename
 from comfy_gateway.output import ExitCode, Reporter, ask
 from comfy_gateway.trust import (
@@ -48,10 +49,8 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def inspect_nodes(spec: str, *, reporter: Reporter, stdin: TextIO | None = None) -> ExitCode:
-    try:
-        config = Config.load()
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter)
+    if config is None:
         return ExitCode.ERROR
     try:
         report = inspect_pack(config, spec)
@@ -140,10 +139,8 @@ def print_pack_report(report: PackReport, reporter: Reporter) -> None:
 
 
 def approve(target: str, *, reporter: Reporter) -> ExitCode:
-    try:
-        config = Config.load()
-    except ConfigError as error:
-        reporter.item("NO_PROJECT", "-", detail=str(error))
+    config = load_config(reporter)
+    if config is None:
         return ExitCode.ERROR
     subject, sep, pin = target.rpartition("@")
     if not sep or not subject or not pin:

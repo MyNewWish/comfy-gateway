@@ -31,6 +31,7 @@ from typing import Any, TextIO, cast
 
 from comfy_gateway import trust
 from comfy_gateway.comfy_client import ComfyClient, ComfyRejected, ComfyUnavailable
+from comfy_gateway.commands import node_definitions
 from comfy_gateway.config import REMOTE_DISABLED, Config
 from comfy_gateway.manifest import Manifest
 from comfy_gateway.nodes.install import (
@@ -180,10 +181,8 @@ def reload_nodes(
     code = restart_comfy(config, reporter, force=force, timeout=timeout)
     if code != ExitCode.OK:
         return code, None
-    try:
-        node_defs = comfy.object_info()
-    except ComfyUnavailable as error:
-        reporter.item("COMFY_DOWN", comfy.url, detail=str(error))
+    node_defs = node_definitions(comfy, reporter)
+    if node_defs is None:
         return ExitCode.COMFY_DOWN, None
     still = sorted(c for c in classes if c not in node_defs)
     for cls in still:

@@ -19,7 +19,7 @@ from typing import Any
 
 from comfy_gateway import host, mapping
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable, State, health
-from comfy_gateway.config import Config, is_local_url
+from comfy_gateway.config import NO_COMFY_URL, Config, is_local_url
 from comfy_gateway.jobs import Jobs
 from comfy_gateway.mapping import Mapping, MappingError
 from comfy_gateway.workflows import WorkflowFolder, list_workflows
@@ -57,7 +57,7 @@ class Gateway:
 
     def __init__(self, config: Config) -> None:
         if not config.comfy_url:
-            raise ComfyUnavailable("COMFY_URL is not set; run `cg doctor`")
+            raise ComfyUnavailable(NO_COMFY_URL)
         self.config = config
         self.comfy_url: str = config.comfy_url
         self.jobs = Jobs(config)

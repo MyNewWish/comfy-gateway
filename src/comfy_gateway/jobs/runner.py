@@ -26,7 +26,7 @@ from websockets.sync.client import ClientConnection, connect
 
 from comfy_gateway import mapping
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
-from comfy_gateway.config import Config
+from comfy_gateway.config import NO_COMFY_URL, Config
 from comfy_gateway.jobs.inputs import InputStore, StoredInput, Uploader
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.mapping.schema import MEDIA_TYPES, RANDOM
@@ -145,7 +145,7 @@ class Jobs:
     def __init__(self, config: Config, client: ComfyClient | None = None) -> None:
         if client is None:
             if not config.comfy_url:
-                raise ComfyUnavailable("COMFY_URL is not set; run `cg doctor`")
+                raise ComfyUnavailable(NO_COMFY_URL)
             client = ComfyClient(config.comfy_url)
         self.config = config
         self.client = client
