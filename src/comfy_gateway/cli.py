@@ -116,6 +116,22 @@ def _build_parser() -> argparse.ArgumentParser:
         "--timeout", type=float, default=600.0, help="seconds to wait for each Job (default 600)"
     )
 
+    serve = commands.add_parser(
+        "serve",
+        parents=[common],
+        help="serve every valid Workflow as an OpenAI-compatible API",
+        description="Start ComfyUI if needed (unless COMFY_AUTOSTART=false), load and validate "
+        "the Workflows, and serve them. Binds CG_HOST:CG_PORT (default 127.0.0.1:8100); a "
+        "non-local bind needs GATEWAY_API_KEY in .env.",
+    )
+    serve.add_argument(
+        "--project",
+        type=Path,
+        help="the Project folder (default: CG_PROJECT_DIR, or the folder with .env above the cwd)",
+    )
+    serve.add_argument("--host", help="the address to bind (default CG_HOST or 127.0.0.1)")
+    serve.add_argument("--port", type=int, help="the port to listen on (default CG_PORT or 8100)")
+
     gc = commands.add_parser(
         "gc",
         parents=[common],
@@ -166,6 +182,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "test":
         return reporter.finish(
             test_workflow(args.workflow, timeout=args.timeout, reporter=reporter)
+        )
+    if args.command == "serve":
+        from comfy_gateway.server.serve_cmd import serve
+
+        return reporter.finish(
+            serve(args.project, host=args.host, port=args.port, reporter=reporter)
         )
     if args.command == "gc":
         return reporter.finish(

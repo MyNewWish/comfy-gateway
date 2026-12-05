@@ -11,6 +11,7 @@ ComfyUI's websocket, then copies the outputs into the Job folder
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 import threading
 import time
@@ -32,11 +33,14 @@ from comfy_gateway.mapping.schema import MEDIA_TYPES, RANDOM
 from comfy_gateway.workflows import WorkflowFolder
 
 JOB_FILE = "job.json"
+JOB_LOG = "job.log"
 BUNDLED_FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 FILE_KEYS = ("images", "gifs", "videos", "video", "audio", "3d", "mesh", "files")
 TERMINAL = ("success", "error", "cancelled")
 HISTORY_POLL_S = 2.0
 LISTEN_TIMEOUT_S = 5.0
+
+log = logging.getLogger("comfy_gateway.jobs")
 
 
 class JobError(ValueError):
@@ -108,6 +112,14 @@ class Job:
             },
             "error": self.error,
         }
+
+    def log(self, message: str) -> None:
+        """Append a timestamped line to the Job's own `job.log` (and the gateway log)."""
+        log.info("job %s: %s", self.id, message)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        with (self.folder / JOB_LOG).open("a", encoding="utf-8") as f:
+            f.write(f"{stamp} {message}\n")
 
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -216,6 +228,10 @@ class Jobs:
             self._forget(job)
             raise
         job.save()
+        job.log(
+            f"submitted workflow={workflow} prompt_id={job.prompt_id} seed={job.seed} "
+            f"params={json.dumps(values, ensure_ascii=False)}"
+        )
         return job
 
     def get(self, job_id: str) -> Job | None:
@@ -268,10 +284,12 @@ class Jobs:
             self.client.delete_queued([job.prompt_id])
             job.status, job.finished_at = "cancelled", time.time()
             job.save()
+            job.log("cancelled while queued")
             self._forget(job)
             return True
         if job.prompt_id in running:
             self.client.interrupt(job.prompt_id)
+            job.log("interrupt requested")
             return True
         return False
 
@@ -310,9 +328,11 @@ class Jobs:
         kind = message.get("type")
         if kind == "execution_start" and job.status == "queued":
             job.status, job.started_at = "running", time.time()
+            job.log("running")
         elif kind == "progress":
             value, top = int(body.get("value", 0)), int(body.get("max", 1)) or 1
             job.progress = value / top
+            job.log(f"progress {value}/{top} node={body.get('node')}")
             if callback is not None:
                 node = body.get("node")
                 callback(Progress(job, value, top, str(node) if node else None))
@@ -359,6 +379,9 @@ class Jobs:
                 job.status = "error"
                 job.error = str(failure.get("exception_message") or "ComfyUI reported an error")
             job.save()
+            files = ", ".join(o.path.name for o in job.outputs) or "none"
+            error = f" error={job.error}" if job.error else ""
+            job.log(f"finished status={job.status} outputs={files}{error}")
         self._forget(job)
         return True
 

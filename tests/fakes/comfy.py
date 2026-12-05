@@ -41,6 +41,8 @@ from aiohttp import WSMsgType, web
 RECORDED = Path(__file__).parent / "recorded"
 OUTPUT_IMAGE_NODES = {"SaveImage": "output", "PreviewImage": "temp"}
 OUTPUT_AUDIO_NODES = {"SaveAudio"}
+OUTPUT_VIDEO_NODES = {"SaveVideo"}
+OUTPUT_TEXT_NODES = {"PreviewAny"}
 REQUEST_LOG = "fake_requests.jsonl"
 PID_FILE = "fake_comfy.pid"
 TEMPLATES_DIR = "templates"
@@ -418,7 +420,7 @@ async def _execute(state: FakeState, item: dict[str, Any]) -> None:
             )
         if state.exec_delay:
             await asyncio.sleep(state.exec_delay)
-        output = _make_output(state, node, width, height, batch, seed_key, seconds)
+        output = _make_output(state, node, width, height, batch, seed_key, seconds, prompt)
         if output:
             outputs[node_id] = output
             await state.broadcast(
@@ -498,6 +500,7 @@ def _make_output(
     batch: int,
     seed_key: str,
     seconds: float = 1.0,
+    prompt: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     cls = node["class_type"]
     if cls in OUTPUT_IMAGE_NODES:
@@ -514,7 +517,53 @@ def _make_output(
         name, subfolder, path = _next_file(state.root / "output", prefix, "flac")
         path.write_bytes(_flac(seconds, seed_key))
         return {"audio": [{"filename": name, "subfolder": subfolder, "type": "output"}]}
+    if cls in OUTPUT_VIDEO_NODES:
+        # Like ComfyUI's SaveVideo: the file is listed under "images", flagged animated.
+        prefix = str(node["inputs"].get("filename_prefix", "video/ComfyUI"))
+        name, subfolder, path = _next_file(state.root / "output", prefix, "mp4")
+        fps = _fps(prompt or {})
+        path.write_bytes(_mp4(width, height, batch / fps, seed_key))
+        return {
+            "images": [{"filename": name, "subfolder": subfolder, "type": "output"}],
+            "animated": [True],
+        }
+    if cls in OUTPUT_TEXT_NODES:
+        return {"text": [f"caption: {_linked_text(prompt or {}, node)} [{seed_key}]"]}
     return None
+
+
+def _fps(prompt: dict[str, Any]) -> float:
+    """Frames per second: the first literal `fps` input, else 8."""
+    for node in prompt.values():
+        value = node.get("inputs", {}).get("fps")
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+            return float(value)
+    return 8.0
+
+
+def _linked_text(prompt: dict[str, Any], node: dict[str, Any]) -> str:
+    """The literal string a text-output node's `source` links to (a String node's value)."""
+    source = node.get("inputs", {}).get("source")
+    if isinstance(source, list) and source:
+        inputs = prompt.get(str(source[0]), {}).get("inputs", {})
+        for key in ("value", "text"):
+            if isinstance(inputs.get(key), str):
+                return inputs[key]
+    return str(source)
+
+
+def _mp4(width: int, height: int, seconds: float, key: str) -> bytes:
+    """An MP4 with only the boxes readers need: size in `tkhd`, duration in `mvhd`."""
+
+    def box(name: bytes, payload: bytes) -> bytes:
+        return struct.pack(">I", 8 + len(payload)) + name + payload
+
+    timescale = 1000
+    mvhd = bytes(12) + struct.pack(">II", timescale, round(seconds * timescale)) + bytes(80)
+    tkhd = bytes(76) + struct.pack(">II", width << 16, height << 16)
+    ftyp = box(b"ftyp", b"isom" + bytes(4) + b"isomiso2mp41")
+    moov = box(b"moov", box(b"mvhd", mvhd) + box(b"trak", box(b"tkhd", tkhd)))
+    return ftyp + moov + box(b"mdat", hashlib.sha256(key.encode()).digest())
 
 
 def _next_file(base: Path, prefix: str, ext: str) -> tuple[str, str, Path]:
@@ -577,6 +626,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.startup_delay:
         time.sleep(args.startup_delay)
     _wait_for_port(args.listen, args.port)
+    # Like ComfyUI's console, so tests can see it was captured.
+    print(f"To see the GUI go to: http://{args.listen}:{args.port}", flush=True)
     web.run_app(build_app(root, args_list), host=args.listen, port=args.port, print=None)
 
 

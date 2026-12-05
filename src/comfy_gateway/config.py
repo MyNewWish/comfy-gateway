@@ -29,6 +29,8 @@ DEFAULT_MANAGER_DB_URL = "https://raw.githubusercontent.com/ltdrdata/ComfyUI-Man
 DEFAULT_REGISTRY_URL = "https://api.comfy.org"
 COMFY_PORTS = (8188, 8000, 8189, 8190, 8001, 8288)
 """ComfyUI's default, the Desktop app's, and the next ones launchers (or a second copy) pick."""
+DEFAULT_SERVE_HOST = "127.0.0.1"
+DEFAULT_SERVE_PORT = 8100
 
 
 class ConfigError(Exception):
@@ -55,6 +57,12 @@ class Config:
     _secrets: Mapping[str, str] = field(repr=False, compare=False)
     allowed_input_dirs: tuple[Path, ...] = ()
     """`ALLOWED_INPUT_DIRS`: the only folders local input paths may come from."""
+    serve_host: str = DEFAULT_SERVE_HOST
+    """`CG_HOST`: the address `cg serve` binds; anything but loopback needs GATEWAY_API_KEY."""
+    serve_port: int = DEFAULT_SERVE_PORT
+    """`CG_PORT`: the port `cg serve` listens on."""
+    comfy_autostart: bool = True
+    """`COMFY_AUTOSTART`: `cg serve` launches a local ComfyUI that is down (`false` turns off)."""
 
     @classmethod
     def load(cls, project_dir: Path | None = None) -> Config:
@@ -88,6 +96,9 @@ class Config:
             raise ConfigError(
                 f"CG_COMFY_PORTS must be comma-separated port numbers: {ports}"
             ) from None
+        serve_port = get("CG_PORT")
+        if serve_port is not None and not serve_port.isdigit():
+            raise ConfigError(f"CG_PORT must be a port number: {serve_port}")
         return cls(
             project_dir=project,
             data_dir=project / (get("CG_DATA_DIR") or DEFAULT_DATA_DIR),
@@ -110,6 +121,10 @@ class Config:
             allowed_input_dirs=(
                 tuple(project / p for p in allowed.split(os.pathsep) if p) if allowed else ()
             ),
+            serve_host=get("CG_HOST") or DEFAULT_SERVE_HOST,
+            serve_port=int(serve_port) if serve_port else DEFAULT_SERVE_PORT,
+            comfy_autostart=(get("COMFY_AUTOSTART") or "true").lower()
+            not in ("false", "0", "no", "off"),
         )
 
     def secret(self, name: str) -> str | None:
