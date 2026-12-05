@@ -11,6 +11,7 @@ from pathlib import Path
 
 from comfy_gateway import __version__
 from comfy_gateway.doctor import run_doctor
+from comfy_gateway.gc_cmd import collect_garbage
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.testrun_cmd import test_workflow
@@ -114,6 +115,25 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     serve.add_argument("--host", help="the address to bind (default CG_HOST or 127.0.0.1)")
     serve.add_argument("--port", type=int, help="the port to listen on (default CG_PORT or 8100)")
+
+    gc = commands.add_parser(
+        "gc",
+        parents=[common],
+        help="remove old gateway inputs from the Data folder and ComfyUI's input folder",
+        description="Remove reference inputs the gateway stored or uploaded (Data folder "
+        "inputs/ and ComfyUI's input/cg/) that are older than --older-than and not used by "
+        "a newer Job. Files the gateway did not create are never touched. Never runs "
+        "automatically.",
+    )
+    gc.add_argument(
+        "--older-than",
+        required=True,
+        metavar="AGE",
+        help="age such as 30d, 12h, 90m, 2w or 45s",
+    )
+    gc.add_argument(
+        "--dry-run", action="store_true", help="list what would be removed, remove nothing"
+    )
     return parser
 
 
@@ -148,5 +168,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         return reporter.finish(
             serve(args.project, host=args.host, port=args.port, reporter=reporter)
+        )
+    if args.command == "gc":
+        return reporter.finish(
+            collect_garbage(args.older_than, dry_run=args.dry_run, reporter=reporter)
         )
     parser.error(f"unknown command {args.command}")
