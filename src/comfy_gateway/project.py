@@ -131,7 +131,7 @@ def init_project(
         scaffold.vendor_package()
         dependency = PACKAGE
     else:
-        dependency = package_requirement()
+        dependency = package_requirement(reporter)
     pyproject = PYPROJECT_TEMPLATE.format(name=_project_name(project), dependency=f'"{dependency}"')
     if vendor:
         pyproject += f'\n[tool.uv.sources]\n{PACKAGE} = {{ path = "{VENDOR_DIR}" }}\n'
@@ -143,9 +143,23 @@ def init_project(
     return ExitCode.OK
 
 
-def package_requirement() -> str:
-    """The requirement that pins this package: a git commit when known, else the version."""
-    commit = _installed_commit() or _checkout_commit()
+def package_requirement(reporter: Reporter) -> str:
+    """The requirement that pins this package: a git commit when known, else the version.
+
+    Pinning the HEAD of a local checkout warns when that commit is not pushed or the
+    checkout has uncommitted changes, since the pin would not reproduce this code.
+    """
+    commit = _installed_commit()
+    if commit is None:
+        commit = _git("rev-parse", "HEAD")
+        if commit:
+            if _git("status", "--porcelain", "--untracked-files=no"):
+                reason = "uncommitted changes are not in the pinned commit"
+                reporter.item("WARN", "pin", commit=commit, reason=reason)
+            if not _git("branch", "-r", "--contains", commit):
+                reporter.item(
+                    "WARN", "pin", commit=commit, reason="not pushed to any remote branch"
+                )
     if commit:
         return f"{PACKAGE} @ git+{REPO_URL}@{commit}"
     return f"{PACKAGE}=={__version__}"
@@ -164,20 +178,22 @@ def _installed_commit() -> str | None:
     return commit if isinstance(commit, str) else None
 
 
-def _checkout_commit() -> str | None:
-    """HEAD of the git checkout this package is running from (editable installs)."""
+def _git(*args: str) -> str | None:
+    """Output of git run against the checkout this package runs from, or None on failure."""
+    git = shutil.which("git")
+    if git is None:
+        return None
     source = Path(comfy_gateway.__file__).parent
     try:
         result = subprocess.run(
-            ["git", "-C", str(source), "rev-parse", "HEAD"],
+            [git, "-C", str(source), *args],
             capture_output=True,
             text=True,
             check=False,
         )
     except OSError:
         return None
-    commit = result.stdout.strip()
-    return commit if result.returncode == 0 and commit else None
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def _project_name(project: Path) -> str:

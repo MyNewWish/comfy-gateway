@@ -5,6 +5,7 @@
   script suitable for `COMFY_LAUNCHER`; for tests of launch, restart and wait.
 - `fake_comfy`: a fake ComfyUI already running; stopped at teardown.
 - `fake_nvidia_smi`: a fake `nvidia-smi` first on PATH.
+- `fake_git`: a fake `git` first on PATH, describing the gateway's own checkout.
 - `project_dir`: a Project folder whose `.env` points at the fakes that a test also requests.
 """
 
@@ -29,6 +30,7 @@ from typing import Any
 import pytest
 
 from fakes import comfy as comfy_module
+from fakes import git as git_module
 from fakes import internet as internet_module
 from fakes import nvidia_smi as nvidia_smi_module
 from fakes.internet import FakeInternet
@@ -149,6 +151,18 @@ class FakeNvidiaSmi:
         self.state_file.write_text(json.dumps({"gpus": [], "exit_code": 9, "error": message}))
 
 
+@dataclass
+class FakeGit:
+    state_file: Path
+
+    def set_checkout(
+        self, head: str | None, *, dirty: bool = False, remote_branches: list[str] | None = None
+    ) -> None:
+        """Describe the checkout; `head=None` means "not a git repository"."""
+        state = {"head": head, "dirty": dirty, "remote_branches": remote_branches or []}
+        self.state_file.write_text(json.dumps(state))
+
+
 RTX_4090 = {
     "name": "NVIDIA GeForce RTX 4090",
     "memory.total": 24564,
@@ -203,6 +217,23 @@ def fake_nvidia_smi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeNvid
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     fake = FakeNvidiaSmi(bin_dir, state)
     fake.set_gpus(RTX_4090)
+    return fake
+
+
+@pytest.fixture
+def fake_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGit:
+    bin_dir = tmp_path / "fake-git-bin"
+    bin_dir.mkdir()
+    state = bin_dir / "git.json"
+    script = git_module.__file__
+    write_script(
+        bin_dir / "git",
+        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{state}" "$@"\n',
+        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{state}" %*\r\n',
+    )
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    fake = FakeGit(state)
+    fake.set_checkout("0" * 40, remote_branches=["origin/main"])
     return fake
 
 

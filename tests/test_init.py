@@ -8,6 +8,7 @@ import pytest
 
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
+from fakes.plugin import FakeGit
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -212,3 +213,64 @@ def test_each_blocking_reason_has_its_own_exit_code() -> None:
     codes = {int(code) for code in blocking}
     assert len(codes) == len(blocking)
     assert codes.isdisjoint({0, 1, 2})
+
+
+COMMIT = "1234567890abcdef1234567890abcdef12345678"
+PIN = f"comfy-gateway @ git+https://github.com/MyNewWish/comfy-gateway@{COMMIT}"
+
+
+def pinned(project: Path) -> list[str]:
+    return tomllib.loads((project / "pyproject.toml").read_text())["project"]["dependencies"]
+
+
+@pytest.mark.usefixtures("uv_on_path")
+def test_pushed_clean_commit_is_pinned_without_warning(
+    tmp_path: Path, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.set_checkout(COMMIT, remote_branches=["origin/main"])
+    project = tmp_path / "gw"
+
+    assert main(["init", str(project)]) == ExitCode.OK
+
+    assert pinned(project) == [PIN]
+    assert not [line for line in capsys.readouterr().out.splitlines() if line.startswith("WARN")]
+
+
+@pytest.mark.usefixtures("uv_on_path")
+def test_unpushed_commit_is_pinned_with_a_warning(
+    tmp_path: Path, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.set_checkout(COMMIT, remote_branches=[])
+    project = tmp_path / "gw"
+
+    assert main(["init", str(project), "--json"]) == ExitCode.OK
+
+    assert pinned(project) == [PIN]
+    out = capsys.readouterr().out.splitlines()
+    assert f'WARN pin commit={COMMIT} reason="not pushed to any remote branch"' in out
+    assert json.loads(out[-1])["ok"] is True
+
+
+@pytest.mark.usefixtures("uv_on_path")
+def test_uncommitted_changes_are_warned_about(
+    tmp_path: Path, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.set_checkout(COMMIT, dirty=True, remote_branches=["origin/main"])
+
+    main(["init", str(tmp_path / "gw")])
+
+    out = capsys.readouterr().out.splitlines()
+    assert (
+        f'WARN pin commit={COMMIT} reason="uncommitted changes are not in the pinned commit"' in out
+    )
+
+
+@pytest.mark.usefixtures("uv_on_path")
+def test_vendored_project_has_no_pin_warning(
+    tmp_path: Path, fake_git: FakeGit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_git.set_checkout(COMMIT, dirty=True, remote_branches=[])
+
+    main(["init", str(tmp_path / "gw"), "--vendor"])
+
+    assert not [line for line in capsys.readouterr().out.splitlines() if line.startswith("WARN")]
