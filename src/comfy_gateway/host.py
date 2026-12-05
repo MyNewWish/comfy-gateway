@@ -1,0 +1,282 @@
+"""ComfyHost: finding ComfyUI installs on this machine and probing its GPU.
+
+Ported from IV Studio's launcher (`comfylauncher.js`) and hardware check
+(`hardware.js`). This is the only module that spawns processes.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+DEFAULT_PORT = 8188
+DESKTOP_PORT = 8000
+VENV_NAMES = ("venv", ".venv", "env")
+
+
+@dataclass(frozen=True)
+class Install:
+    """A ComfyUI install: where its models live, its Python and what starts it."""
+
+    kind: str
+    """portable, desktop, venv or checkout (no venv of its own)."""
+    root: Path
+    python: Path | None
+    launcher: Path | None
+
+    @property
+    def default_url(self) -> str:
+        port = DESKTOP_PORT if self.kind == "desktop" else DEFAULT_PORT
+        return f"http://127.0.0.1:{port}"
+
+
+@dataclass(frozen=True)
+class Gpu:
+    name: str
+    vram_mib: int
+    driver: str | None
+    compute_cap: str | None
+
+
+NVIDIA_QUERY = (
+    "--query-gpu=name,memory.total,driver_version,compute_cap",
+    "--format=csv,noheader,nounits",
+)
+
+
+def probe_gpus() -> list[Gpu]:
+    """This machine's NVIDIA GPUs, from nvidia-smi; empty when it is missing or fails."""
+    smi = shutil.which("nvidia-smi")
+    if smi is None:
+        return []
+    try:
+        result = subprocess.run(
+            [smi, *NVIDIA_QUERY],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if result.returncode != 0:
+        return []
+    gpus: list[Gpu] = []
+    for line in result.stdout.splitlines():
+        fields = [f.strip() for f in line.split(",")]
+        if len(fields) < 2 or not fields[1].isdigit() or int(fields[1]) <= 0:
+            continue
+        name, vram, driver, cap = [*fields, "", ""][:4]
+        gpus.append(Gpu(name, int(vram), driver or None, cap if re.match(r"^\d", cap) else None))
+    return gpus
+
+
+def _children(folder: Path) -> list[Path]:
+    try:
+        return sorted(p for p in folder.iterdir() if p.is_dir())
+    except OSError:
+        return []
+
+
+def _files(folder: Path) -> list[Path]:
+    try:
+        return sorted(p for p in folder.iterdir() if p.is_file())
+    except OSError:
+        return []
+
+
+@dataclass(frozen=True)
+class SearchPlaces:
+    folders: tuple[Path, ...]
+    """Folders whose `*comfy*` subfolders may be installs (drives, home, Downloads, ...)."""
+    homes: tuple[Path, ...]
+    """Home folders holding the Desktop app's config, program and shortcuts."""
+
+
+def search_places(roots: tuple[Path, ...] | None) -> SearchPlaces:
+    """Overridden roots stand for both kinds of place; otherwise the platform's usual ones."""
+    if roots is not None:
+        return SearchPlaces(roots, roots)
+    home = Path.home()
+    if sys.platform == "win32":
+        drives = tuple(Path(f"{letter}:\\") for letter in "CDEFGH")
+        return SearchPlaces((*drives, home, home / "Downloads"), (home,))
+    return SearchPlaces((home, home / "Downloads", home / "ai", Path("/opt")), (home,))
+
+
+def discover(places: SearchPlaces) -> list[Install]:
+    """Every ComfyUI install found in the search places, best first."""
+    found: list[Install] = []
+
+    def add(install: Install | None) -> None:
+        if install is not None and all(i.root != install.root for i in found):
+            found.append(install)
+
+    for home in places.homes:
+        add(_desktop_app(home))
+    for root in places.folders:
+        for folder in _children(root):
+            if "comfy" in folder.name.lower():
+                add(_install_in(folder))
+    if sys.platform == "win32":
+        found = _with_shortcuts(found, places.homes)
+    return found
+
+
+def _with_shortcuts(installs: list[Install], homes: tuple[Path, ...]) -> list[Install]:
+    """A shortcut that starts an install is how its user starts it, with their own flags."""
+    shortcuts = [lnk for home in homes for lnk in _shortcut_files(home)]
+    targets = _shortcut_targets(shortcuts) if shortcuts and installs else {}
+    result: list[Install] = []
+    for install in installs:
+        folder = install.root.parent if install.kind == "portable" else install.root
+        for shortcut, target in targets.items():
+            if target == install.launcher or target.is_relative_to(folder):
+                install = replace(install, launcher=shortcut)
+                break
+        result.append(install)
+    return result
+
+
+def _shortcut_files(home: Path) -> list[Path]:
+    start_menu = home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
+    folders = [home / "Desktop", home / "OneDrive/Desktop", start_menu]
+    folders += [d for d in _children(start_menu) if "comfy" in d.name.lower()]
+    return [
+        f
+        for folder in folders
+        for f in _files(folder)
+        if f.suffix.lower() == ".lnk" and "comfy" in f.name.lower()
+    ]
+
+
+def _shortcut_targets(shortcuts: list[Path]) -> dict[Path, Path]:
+    """Each Windows shortcut's target, read through the Windows shell in one PowerShell call."""
+    script = (
+        "$sh = New-Object -ComObject WScript.Shell; "
+        "$env:CG_SHORTCUTS -split [IO.Path]::PathSeparator | "
+        "ForEach-Object { $sh.CreateShortcut($_).TargetPath }"
+    )
+    try:
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+            env={**os.environ, "CG_SHORTCUTS": os.pathsep.join(map(str, shortcuts))},
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    targets = result.stdout.splitlines()
+    if len(targets) != len(shortcuts):
+        return {}
+    return {
+        lnk: Path(target.strip())
+        for lnk, target in zip(shortcuts, targets, strict=True)
+        if target.strip()
+    }
+
+
+def _desktop_configs(home: Path) -> list[Path]:
+    configs = [
+        home / "AppData/Roaming/ComfyUI/config.json",
+        home / "Library/Application Support/ComfyUI/config.json",
+        home / ".config/ComfyUI/config.json",
+    ]
+    appdata = os.environ.get("APPDATA")
+    if appdata and home == Path.home():
+        configs.insert(0, Path(appdata) / "ComfyUI/config.json")
+    return configs
+
+
+def _desktop_programs(home: Path) -> list[Path]:
+    programs = [
+        home / "AppData/Local/Programs" / sub / "ComfyUI.exe"
+        for sub in ("@comfyorgcomfyui-electron", "ComfyUI")
+    ]
+    programs.append(home / "Applications/ComfyUI.app")
+    if home == Path.home():
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            programs[:0] = [
+                Path(local) / "Programs" / sub / "ComfyUI.exe"
+                for sub in ("@comfyorgcomfyui-electron", "ComfyUI")
+            ]
+        programs.append(Path("/Applications/ComfyUI.app"))
+    return programs
+
+
+def _desktop_app(home: Path) -> Install | None:
+    """The Desktop app keeps ComfyUI's models, venv and node packs at its config's basePath."""
+    for config in _desktop_configs(home):
+        try:
+            base = json.loads(config.read_text(encoding="utf-8")).get("basePath")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if not isinstance(base, str) or not Path(base).is_dir():
+            continue
+        root = Path(base)
+        program = next((p for p in _desktop_programs(home) if p.exists()), None)
+        return Install("desktop", root, _venv_python(root, (".venv",)), program)
+    return None
+
+
+def _install_in(folder: Path) -> Install | None:
+    portable_python = folder / "python_embeded" / "python.exe"
+    if (folder / "ComfyUI" / "main.py").is_file() and portable_python.is_file():
+        return Install("portable", folder / "ComfyUI", portable_python, _best_bat(folder))
+    for root in (folder, folder / "ComfyUI"):
+        main = root / "main.py"
+        if main.is_file():
+            # a git checkout: its venv sits in it or beside it
+            python = _venv_python(root, VENV_NAMES) or _venv_python(root.parent, VENV_NAMES)
+            launcher = _best_script(root) or main
+            return Install("venv" if python else "checkout", root, python, launcher)
+    return None
+
+
+def _best_script(folder: Path) -> Path | None:
+    """A start script carries the user's own flags: GPU ones first, CPU-only last."""
+    if sys.platform == "win32":
+        return _best_bat(folder)
+    scripts = [p for p in _files(folder) if p.suffix.lower() == ".sh"]
+    scripts.sort(key=lambda p: (_bat_rank(p.name), p.name))
+    return scripts[0] if scripts else None
+
+
+def _venv_python(folder: Path, names: tuple[str, ...]) -> Path | None:
+    layouts = ("Scripts/python.exe", "bin/python")
+    if sys.platform != "win32":
+        layouts = layouts[::-1]
+    for name in names:
+        for layout in layouts:
+            python = folder / name / layout
+            if python.is_file():
+                return python
+    return None
+
+
+def _bat_rank(name: str) -> int:
+    lower = name.lower()
+    if lower == "run_nvidia_gpu.bat":
+        return 0
+    if "gpu" in lower:
+        return 1
+    if "cpu" in lower:
+        return 3
+    return 2
+
+
+def _best_bat(folder: Path) -> Path | None:
+    bats = [p for p in _files(folder) if re.search(r"\.(bat|cmd)$", p.name, re.IGNORECASE)]
+    bats.sort(key=lambda p: (_bat_rank(p.name), p.name))
+    return bats[0] if bats else None

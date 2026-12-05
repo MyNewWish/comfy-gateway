@@ -13,6 +13,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ENV_FILE = ".env"
 DEFAULT_DATA_DIR = "data"
@@ -26,6 +27,8 @@ DEFAULT_GITHUB_URL = "https://github.com"
 DEFAULT_GITHUB_API_URL = "https://api.github.com"
 DEFAULT_MANAGER_DB_URL = "https://raw.githubusercontent.com/ltdrdata/ComfyUI-Manager/main"
 DEFAULT_REGISTRY_URL = "https://api.comfy.org"
+COMFY_PORTS = (8188, 8000, 8189, 8190, 8001, 8288)
+"""ComfyUI's default, the Desktop app's, and the next ones launchers (or a second copy) pick."""
 
 
 class ConfigError(Exception):
@@ -47,6 +50,8 @@ class Config:
     registry_url: str
     discovery_roots: tuple[Path, ...] | None
     """Folders searched for ComfyUI installs; None means the platform defaults."""
+    comfy_ports: tuple[int, ...]
+    """Local ports scanned for a running ComfyUI when the saved URL does not answer."""
     _secrets: Mapping[str, str] = field(repr=False, compare=False)
 
     @classmethod
@@ -71,6 +76,15 @@ class Config:
             return Path(value) if value else None
 
         roots = get("CG_DISCOVERY_ROOTS")
+        ports = get("CG_COMFY_PORTS")
+        try:
+            comfy_ports = (
+                tuple(int(p) for p in ports.split(",") if p.strip()) if ports else COMFY_PORTS
+            )
+        except ValueError:
+            raise ConfigError(
+                f"CG_COMFY_PORTS must be comma-separated port numbers: {ports}"
+            ) from None
         return cls(
             project_dir=project,
             data_dir=project / (get("CG_DATA_DIR") or DEFAULT_DATA_DIR),
@@ -86,6 +100,7 @@ class Config:
             discovery_roots=(
                 tuple(Path(p) for p in roots.split(os.pathsep) if p) if roots else None
             ),
+            comfy_ports=comfy_ports,
             _secrets={
                 name: value for name in SECRET_NAMES if (value := file_values.get(name, "").strip())
             },
@@ -96,6 +111,14 @@ class Config:
         if name not in SECRET_NAMES:
             raise KeyError(f"{name} is not a secret")
         return self._secrets.get(name)
+
+    @property
+    def comfy_is_remote(self) -> bool:
+        """ComfyUI runs on another machine: installs, downloads and restarts are disabled.
+
+        Commands that would change ComfyUI's machine report `REMOTE_DISABLED` instead.
+        """
+        return self.comfy_url is not None and not is_local_url(self.comfy_url)
 
     @property
     def workflows_dir(self) -> Path:
@@ -124,6 +147,19 @@ class Config:
     @property
     def reports_dir(self) -> Path:
         return self.data_dir / "reports"
+
+
+REMOTE_DISABLED = (
+    "ComfyUI runs on another machine (COMFY_URL): serving and testing work, but installing "
+    "models and node packs and restarting ComfyUI are disabled; do those by hand on that "
+    "machine, then run `cg doctor` again"
+)
+
+
+def is_local_url(url: str) -> bool:
+    """Whether `url` names this machine."""
+    host = (urlsplit(url).hostname or "").lower()
+    return host in ("localhost", "::1", "0.0.0.0") or host.startswith("127.")
 
 
 def _find_project_dir() -> Path:
@@ -156,3 +192,51 @@ def parse_env(text: str) -> dict[str, str]:
             value = value.split(" #", 1)[0].strip()
         values[key] = value
     return values
+
+
+def save_settings(project_dir: Path, settings: Mapping[str, str]) -> list[str]:
+    """Write settings into the Project folder's `.env`, keeping every other line.
+
+    A setting replaces its existing line, else its commented-out placeholder
+    (`# KEY=`), else is appended. Returns the names whose value changed; an
+    unchanged `.env` is not rewritten. Never used for secrets.
+    """
+    if any(name in SECRET_NAMES for name in settings):
+        raise KeyError("secrets are written by the user, never by the gateway")
+    env_path = project_dir / ENV_FILE
+    text = env_path.read_text(encoding="utf-8")
+    current = parse_env(text)
+    changed = [name for name, value in settings.items() if current.get(name) != value]
+    if not changed:
+        return []
+    lines = text.splitlines()
+    for name in changed:
+        line = f"{name}={_env_value(settings[name])}"
+        index = _setting_line(lines, name, commented=False)
+        if index is None:
+            index = _setting_line(lines, name, commented=True)
+        if index is None:
+            lines.append(line)
+        else:
+            lines[index] = line
+    with env_path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    return changed
+
+
+def _setting_line(lines: list[str], name: str, *, commented: bool) -> int | None:
+    for index, raw in enumerate(lines):
+        line = raw.strip()
+        if line.startswith("#") != commented:
+            continue
+        line = line.lstrip("#").strip()
+        key = line.partition("=")[0].removeprefix("export ").strip()
+        if "=" in line and key == name:
+            return index
+    return None
+
+
+def _env_value(value: str) -> str:
+    if value and not any(c.isspace() or c in "#'\"" for c in value):
+        return value
+    return f'"{value}"'
