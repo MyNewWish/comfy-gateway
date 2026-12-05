@@ -20,6 +20,8 @@ FIXTURES = Path(__file__).parent / "fixtures" / "workflows"
 def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
     monkeypatch.delenv("COMFY_URL", raising=False)
+    # These tests are about Sources: the model the fixtures load is already installed.
+    fake_comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
     return project_dir
 
 
@@ -277,6 +279,8 @@ def test_an_official_template_is_read_and_its_model_links_kept_for_the_manifest(
             "dest": "checkpoints",
             "url": CHECKPOINT_URL,
             "sha256": CHECKPOINT_SHA256,
+            "binds": ["4.ckpt_name"],
+            "size": len(b"weights"),
         }
     ]
     assert manifest(project, "default")["source"] == {"spec": "template:default"}

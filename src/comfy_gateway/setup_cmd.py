@@ -6,35 +6,62 @@ The pipeline, one step after another (later tickets slot in where marked):
 2. node classes ComfyUI does not know -> `MISSING_NODE` (Node pack resolution,
    Trust reports, install and restart plug in here);
 3. convert to API format with ComfyUI's node definitions;
-4. models (resolution, downloads and filename rewrites plug in here; for now
-   the Source's embedded model links go into the Manifest);
+4. models (`models.prepare_models`): match loader options, resolve URLs
+   (workflow links -> Catalog -> Hugging Face search), plan, download with
+   confirmation (`--yes`), rewrite file names in the graph, record the Manifest;
+   a blocked models step still writes the Workflow folder (so a URL can be put
+   in its Manifest) and stops before validation;
 5. write `workflows/<id>/` (workflow.json, manifest.json) and generate the
    Mapping, merging with an existing one so user edits survive (`CONFLICT` lines);
 6. validate the Mapping against the node definitions;
 7. a Test run (`cg test`), then `READY <id> dir=<folder>`.
 
-Exit codes: 1 unreadable Source or missing node classes, 6 invalid Mapping,
-7 ComfyUI down, 8 failed Test run.
+`cg setup --from-manifest [id]` recreates the models of existing Workflows
+(all, or one) from their Manifests on this ComfyUI: download what is missing,
+verify hashes, rewrite file names to what this ComfyUI lists.
+
+Exit codes: 1 unreadable Source, missing node classes, unresolved model or
+failed download, 4 missing secret (gated model), 5 a pickle model needs
+Approval, 6 invalid Mapping, 7 ComfyUI down, 8 failed Test run, 9 downloads
+await confirmation.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO, cast
 
 from comfy_gateway import mapping
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable
 from comfy_gateway.config import Config, ConfigError
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
+from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.sources import SourceError, read
 from comfy_gateway.testrun_cmd import test_workflow
-from comfy_gateway.workflows import MANIFEST_FILE, MAPPING_FILE, WORKFLOW_FILE, WorkflowFolder
+from comfy_gateway.workflows import (
+    MANIFEST_FILE,
+    MAPPING_FILE,
+    WORKFLOW_FILE,
+    WorkflowFolder,
+    list_workflows,
+)
 
 
-def setup_workflow(spec: str, *, name: str | None, timeout: float, reporter: Reporter) -> ExitCode:
+def setup_workflow(
+    spec: str,
+    *,
+    name: str | None,
+    timeout: float,
+    reporter: Reporter,
+    yes: bool = False,
+    verify_existing: bool = False,
+    model_urls: Mapping[str, str] | None = None,
+    stdin: TextIO | None = None,
+) -> ExitCode:
     try:
         config = Config.load()
     except ConfigError as error:
@@ -94,6 +121,29 @@ def setup_workflow(spec: str, *, name: str | None, timeout: float, reporter: Rep
             fields["sha256"] = link.sha256
         reporter.item("MODEL_LINK", link.filename, **fields)
         manifest.add_model_link(link)
+    for filename, url in (model_urls or {}).items():
+        manifest.model(filename)["url"] = url
+    confirm = f"cg setup {spec}" + (f" --name {name}" if name else "") + " --yes"
+    try:
+        prepared = prepare_models(
+            config=config,
+            comfy=comfy,
+            workflow_id=workflow_id,
+            graph=graph,
+            node_defs=node_defs,
+            manifest=manifest,
+            reporter=reporter,
+            yes=yes,
+            verify_existing=verify_existing,
+            confirm=confirm,
+            stdin=stdin,
+        )
+    except CatalogError as error:
+        reporter.item("INVALID_CATALOG", "catalog.json", detail=str(error))
+        return ExitCode.ERROR
+    if prepared.code == ExitCode.COMFY_DOWN:
+        return prepared.code
+    node_defs = prepared.node_defs
 
     # 5. Mapping (merged with the user's edits), then the Workflow folder
     loaded = mapping.generate(workflow_id, graph, node_defs)
@@ -112,6 +162,8 @@ def setup_workflow(spec: str, *, name: str | None, timeout: float, reporter: Rep
     manifest.save(folder.path / MANIFEST_FILE)
     folder.save_mapping(loaded)
     reporter.item("WROTE", folder.path.as_posix(), params=",".join(loaded.params))
+    if prepared.code != ExitCode.OK:
+        return prepared.code
 
     # 6. Validate
     problems = mapping.validate(graph, loaded, node_defs)
@@ -126,6 +178,78 @@ def setup_workflow(spec: str, *, name: str | None, timeout: float, reporter: Rep
     if code == ExitCode.OK:
         reporter.item("READY", workflow_id, dir=folder.path.as_posix())
     return code
+
+
+def setup_from_manifest(
+    workflow: str | None,
+    *,
+    reporter: Reporter,
+    yes: bool = False,
+    verify_existing: bool = False,
+    stdin: TextIO | None = None,
+) -> ExitCode:
+    """Recreate the models of one or every Workflow from its Manifest on this ComfyUI."""
+    try:
+        config = Config.load()
+    except ConfigError as error:
+        reporter.item("NO_PROJECT", "-", detail=str(error))
+        return ExitCode.ERROR
+    if not config.comfy_url:
+        reporter.item("COMFY_DOWN", "-", detail="COMFY_URL is not set; run `cg doctor`")
+        return ExitCode.COMFY_DOWN
+    comfy = ComfyClient(config.comfy_url)
+    try:
+        node_defs = comfy.object_info()
+    except ComfyUnavailable as error:
+        reporter.item("COMFY_DOWN", config.comfy_url, detail=str(error))
+        return ExitCode.COMFY_DOWN
+    folders = list_workflows(config.workflows_dir)
+    if workflow is not None:
+        folders = [f for f in folders if f.id == workflow]
+        if not folders:
+            reporter.item("UNKNOWN_WORKFLOW", workflow)
+            return ExitCode.ERROR
+    worst = ExitCode.OK
+    for folder in folders:
+        try:
+            graph = folder.graph()
+            manifest = Manifest.load(folder.path / MANIFEST_FILE)
+        except (MappingError, ManifestError) as error:
+            reporter.item("INVALID_WORKFLOW", folder.id, detail=str(error))
+            worst = worst or ExitCode.ERROR
+            continue
+        requirements = [
+            bound_requirement(entry["filename"], binds, graph, node_defs)
+            for entry in manifest.models
+            if (binds := [str(b) for b in cast(list[Any], entry.get("binds") or [])])
+        ]
+        confirm = f"cg setup --from-manifest {folder.id} --yes"
+        try:
+            prepared = prepare_models(
+                config=config,
+                comfy=comfy,
+                workflow_id=folder.id,
+                graph=graph,
+                node_defs=node_defs,
+                manifest=manifest,
+                reporter=reporter,
+                yes=yes,
+                verify_existing=verify_existing,
+                confirm=confirm,
+                requirements=requirements,
+                stdin=stdin,
+            )
+        except CatalogError as error:
+            reporter.item("INVALID_CATALOG", "catalog.json", detail=str(error))
+            return ExitCode.ERROR
+        node_defs = prepared.node_defs
+        _write_json(folder.path / WORKFLOW_FILE, graph)
+        manifest.save(folder.path / MANIFEST_FILE)
+        if prepared.code != ExitCode.OK:
+            worst = worst or prepared.code
+            continue
+        reporter.item("RECREATED", folder.id, models=str(len(requirements)))
+    return worst
 
 
 def _write_json(path: Path, data: Any) -> None:

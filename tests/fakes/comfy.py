@@ -131,6 +131,12 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
             raise web.HTTPNotFound()
         return web.json_response(state.files(folder))
 
+    @routes.get("/internal/folder_paths")
+    async def folder_paths(_: web.Request) -> web.Response:
+        return web.json_response(
+            {folder: [str(root / "models" / folder)] for folder in state.folders}
+        )
+
     @routes.get("/embeddings")
     async def embeddings(_: web.Request) -> web.Response:
         return web.json_response([])

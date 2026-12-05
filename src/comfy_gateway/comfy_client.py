@@ -130,6 +130,23 @@ class ComfyClient:
             raise ComfyUnavailable(f"{self.url}/object_info did not return an object")
         return cast(dict[str, Any], data)
 
+    def folder_paths(self) -> dict[str, list[str]] | None:
+        """Each model folder's directories on ComfyUI's machine, `extra_model_paths` included.
+
+        From ComfyUI's `/internal/folder_paths`; None when this ComfyUI does not offer it.
+        """
+        try:
+            data = self._request("GET", "/internal/folder_paths")
+        except ComfyRejected:
+            return None
+        if not isinstance(data, dict):
+            return None
+        paths: dict[str, list[str]] = {}
+        for name, value in cast(dict[str, Any], data).items():
+            if isinstance(value, list):
+                paths[name] = [str(p) for p in cast(list[Any], value) if isinstance(p, str)]
+        return paths
+
     # Jobs: upload, submit, history, view, queue and cancel.
 
     def upload(

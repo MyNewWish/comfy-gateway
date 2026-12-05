@@ -14,7 +14,7 @@ from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
-from comfy_gateway.setup_cmd import setup_workflow
+from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.validate_cmd import validate_workflows
 
@@ -97,8 +97,35 @@ def _build_parser() -> argparse.ArgumentParser:
         "file, or a PNG/WebP with an embedded workflow), write its Workflow folder, "
         "generate and validate the Mapping, and run a Test run.",
     )
-    setup.add_argument("source", help="a workflow file, template:<name> or a URL")
+    setup.add_argument(
+        "source",
+        nargs="?",
+        help="a workflow file, template:<name> or a URL (with --from-manifest: a Workflow id)",
+    )
     setup.add_argument("--name", help="the Workflow id (default: from the Source)")
+    setup.add_argument(
+        "--yes",
+        action="store_true",
+        help="download the planned models without asking (never approves anything)",
+    )
+    setup.add_argument(
+        "--verify-existing",
+        action="store_true",
+        help="hash model files already present and compare them with the Manifest",
+    )
+    setup.add_argument(
+        "--model",
+        action="append",
+        default=[],
+        metavar="FILE=URL",
+        help="the download URL of a model the Source names (e.g. a CANDIDATE's url)",
+    )
+    setup.add_argument(
+        "--from-manifest",
+        action="store_true",
+        help="recreate the models of existing Workflows (all, or the one named) from their "
+        "Manifests",
+    )
     setup.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each test Job"
     )
@@ -176,9 +203,32 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "validate":
         return reporter.finish(validate_workflows(args.workflows, reporter=reporter))
     if args.command == "setup":
-        return reporter.finish(
-            setup_workflow(args.source, name=args.name, timeout=args.timeout, reporter=reporter)
+        if args.from_manifest:
+            code = setup_from_manifest(
+                args.source,
+                reporter=reporter,
+                yes=args.yes,
+                verify_existing=args.verify_existing,
+            )
+            return reporter.finish(code)
+        if args.source is None:
+            parser.error("setup needs a source (or --from-manifest)")
+        model_urls: dict[str, str] = {}
+        for choice in args.model:
+            filename, sep, url = str(choice).partition("=")
+            if not sep or not filename or not url:
+                parser.error(f"--model needs FILE=URL, got {choice!r}")
+            model_urls[filename] = url
+        code = setup_workflow(
+            args.source,
+            name=args.name,
+            timeout=args.timeout,
+            reporter=reporter,
+            yes=args.yes,
+            verify_existing=args.verify_existing,
+            model_urls=model_urls,
         )
+        return reporter.finish(code)
     if args.command == "test":
         return reporter.finish(
             test_workflow(args.workflow, timeout=args.timeout, reporter=reporter)
