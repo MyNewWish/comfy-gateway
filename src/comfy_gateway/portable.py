@@ -147,7 +147,7 @@ def install(offer: Offer) -> Path:
         offer.dest / offer.build.name,
         sha256=offer.build.sha256,
         size=offer.build.size,
-    )
+    ).path
     scratch = offer.dest / f".cg-unpack-{FOLDER}"
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)

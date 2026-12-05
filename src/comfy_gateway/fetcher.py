@@ -1,9 +1,12 @@
 """Fetcher: resumable downloads that land only once their SHA-256 matches.
 
 Bytes go to `<dest>.part`; a broken connection is resumed with an HTTP Range
-request (also on a later run, from the `.part` left behind). Only a file whose
-SHA-256 matches is renamed to `dest`; a mismatch deletes the `.part`. When no
-SHA-256 is known the file lands as downloaded and the caller records its hash.
+request (also on a later run, from the `.part` left behind). The `.part` is
+always hashed before it is renamed to `dest`: when a SHA-256 is expected only a
+match lands (a mismatch deletes the `.part`); when none is known (a URL the user
+gave, a GitHub archive) the file lands with the hash it has, which `download`
+returns so the caller records it (Manifest) and prints it, and every later
+install of that file is verified against it.
 
 Secrets: `tokens` maps a host (`netloc`, e.g. `huggingface.co`) to its bearer
 token. A token is sent only in requests to that exact host and never follows a
@@ -17,6 +20,7 @@ import http.client
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -47,6 +51,14 @@ class AuthRequired(DownloadError):
         self.status = status
 
 
+@dataclass(frozen=True)
+class Downloaded:
+    path: Path
+    sha256: str
+    """The landed file's SHA-256, computed before it was moved into place."""
+    size: int
+
+
 def download(
     url: str,
     dest: Path,
@@ -54,7 +66,7 @@ def download(
     sha256: str | None,
     size: int | None = None,
     tokens: Mapping[str, str] | None = None,
-) -> Path:
+) -> Downloaded:
     """Download `url` to `dest`, resuming a partial `.part`, and verify its SHA-256."""
     part = dest.with_name(dest.name + ".part")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -81,13 +93,13 @@ def download(
             break
     else:
         raise DownloadError(f"download of {url} failed: {error}")
-    if sha256 is not None:
-        actual = file_sha256(part)
-        if actual != sha256.lower():
-            part.unlink()
-            raise HashMismatch(url, sha256.lower(), actual)
+    actual = file_sha256(part)
+    if sha256 is not None and actual != sha256.lower():
+        part.unlink()
+        raise HashMismatch(url, sha256.lower(), actual)
+    landed = part.stat().st_size
     part.replace(dest)
-    return dest
+    return Downloaded(dest, actual, landed)
 
 
 def authorize(request: urllib.request.Request, tokens: Mapping[str, str]) -> None:
@@ -103,9 +115,15 @@ def _fetch(url: str, part: Path, have: int, tokens: Mapping[str, str]) -> None:
     authorize(request, tokens)
     with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:
         resumed = have > 0 and reply.status == 206
+        length = reply.headers.get("Content-Length")
+        got = 0
         with part.open("ab" if resumed else "wb") as f:
             while chunk := reply.read(CHUNK):
                 f.write(chunk)
+                got += len(chunk)
+    # urllib ends a body cut short without an error; resume it instead of landing it.
+    if length is not None and length.isdigit() and got < int(length):
+        raise http.client.IncompleteRead(b"", int(length) - got)
 
 
 def file_sha256(path: Path) -> str:

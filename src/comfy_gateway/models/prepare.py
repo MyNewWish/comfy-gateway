@@ -394,7 +394,9 @@ def _quarantine(
     if item.quarantined is None:
         incoming = trust.quarantine_dir(config) / "incoming" / basename(filename)
         try:
-            download(item.url, incoming, sha256=item.sha256, size=item.size, tokens=hf.tokens)
+            landed = download(
+                item.url, incoming, sha256=item.sha256, size=item.size, tokens=hf.tokens
+            )
         except HashMismatch as mismatch:
             reporter.item(
                 "HASH_MISMATCH",
@@ -412,9 +414,9 @@ def _quarantine(
         except DownloadError as error:
             reporter.item("DOWNLOAD_FAILED", filename, url=item.url, detail=str(error))
             return ExitCode.ERROR
-        item.sha256 = item.sha256 or file_sha256(incoming)
+        item.sha256 = landed.sha256
         item.entry["sha256"] = item.sha256
-        item.entry.setdefault("size", incoming.stat().st_size)
+        item.entry.setdefault("size", landed.size)
         item.quarantined = trust.quarantined(config, filename, item.sha256)
         item.quarantined.parent.mkdir(parents=True, exist_ok=True)
         incoming.replace(item.quarantined)
@@ -489,7 +491,7 @@ def _download(item: _Missing, hf: HuggingFace, reporter: Reporter) -> ExitCode |
     assert item.path is not None
     filename = item.requirement.filename
     try:
-        download(item.url, item.path, sha256=item.sha256, size=item.size, tokens=hf.tokens)
+        landed = download(item.url, item.path, sha256=item.sha256, size=item.size, tokens=hf.tokens)
     except HashMismatch as mismatch:
         reporter.item(
             "HASH_MISMATCH",
@@ -507,16 +509,17 @@ def _download(item: _Missing, hf: HuggingFace, reporter: Reporter) -> ExitCode |
     except DownloadError as error:
         reporter.item("DOWNLOAD_FAILED", filename, url=item.url, detail=str(error))
         return ExitCode.ERROR
-    if item.sha256 is None:
-        item.sha256 = file_sha256(item.path)
-        item.entry["sha256"] = item.sha256
-    item.entry.setdefault("size", item.path.stat().st_size)
+    # Without a known hash the one computed before the move is recorded, so later
+    # installs (`--from-manifest`, `--verify-existing`) are verified against it.
+    item.sha256 = landed.sha256
+    item.entry["sha256"] = landed.sha256
+    item.entry.setdefault("size", landed.size)
     reporter.item(
         "DOWNLOADED",
         filename,
         path=item.path.as_posix(),
-        sha256=item.sha256,
-        size=str(item.path.stat().st_size),
+        sha256=landed.sha256,
+        size=str(landed.size),
     )
     return None
 
