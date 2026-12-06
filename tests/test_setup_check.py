@@ -9,7 +9,7 @@ import pytest
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
 from fakes.internet import FakeInternet
-from fakes.plugin import FakeComfy
+from fakes.plugin import FakeComfy, FakeDisk
 
 FIXTURES = Path(__file__).parent / "fixtures" / "workflows"
 CHECKPOINT = "v1-5-pruned-emaonly.safetensors"
@@ -123,3 +123,119 @@ def test_check_exits_0_when_nothing_blocks_and_still_writes_no_workflow_folder(
     assert not (project / "workflows" / "txt2img").exists()
     assert not lines(out, "READY")
     assert not [r for r in fake_comfy.requests("/prompt") if r.get("method") == "POST"]
+
+
+GATED = "gated-checkpoint.safetensors"
+
+
+def txt2img_as(tmp_path: Path, name: str, *, checkpoint: str = CHECKPOINT) -> Path:
+    """The txt2img fixture saved as `<name>.json`, loading `checkpoint`."""
+    graph = json.loads((FIXTURES / "txt2img.json").read_text())
+    graph["4"]["inputs"]["ckpt_name"] = checkpoint
+    path = tmp_path / f"{name}.json"
+    path.write_text(json.dumps(graph))
+    return path
+
+
+def in_catalog(project: Path, net: FakeInternet, *files: tuple[str, bytes, bool]) -> list[int]:
+    """Catalog entries for (filename, content, gated) checkpoints; returns their sizes."""
+    entries: list[dict[str, object]] = []
+    for filename, content, gated in files:
+        file = net.hf_file(f"someone/{filename}", filename, content, gated=gated)
+        entries.append(
+            {
+                "filename": filename,
+                "dest": "checkpoints",
+                "url": net.hf_url(file),
+                "sha256": file.sha256,
+                "size": file.size,
+            }
+        )
+    (project / "catalog.json").write_text(json.dumps({"models": entries}))
+    return [int(str(e["size"])) for e in entries]
+
+
+def test_check_over_several_sources_lists_every_blocker_and_writes_nothing(
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_comfy.add_model("checkpoints", CHECKPOINT)
+    in_catalog(project, fake_internet, (GATED, b"gated weights", True))
+    gated = txt2img_as(tmp_path, "gated", checkpoint=GATED)
+    fancy = fancy_source(tmp_path, fake_internet)
+    ready = txt2img_as(tmp_path, "ready")
+
+    code = main(["setup", str(gated), str(fancy), str(ready), "--check"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.MISSING_SECRET, out
+    [secret] = lines(out, "MISSING_SECRET")
+    assert secret.startswith(f"MISSING_SECRET HF_TOKEN file={GATED} url=")
+    assert "/someone/" in secret.split("url=", 1)[1].split()[0]
+    assert "HF_TOKEN=<token> in .env" in secret
+    assert lines(out, "NEEDS_APPROVAL") == [
+        f"NEEDS_APPROVAL fancy/ComfyUI-Fancy commit={COMMIT} verdict=low "
+        f'fix="cg approve fancy/ComfyUI-Fancy@{COMMIT}"'
+    ]
+    assert lines(out, "PACK")[0].startswith("PACK fancy/ComfyUI-Fancy ")
+    assert lines(out, "BLOCKED") == [
+        f"BLOCKED gated blockers=MISSING_SECRET source={gated}",
+        f"BLOCKED fancy blockers=NEEDS_APPROVAL source={fancy}",
+    ]
+    assert lines(out, "CLEAR") == [f"CLEAR ready source={ready}"]
+    assert list((project / "workflows").iterdir()) == []
+    assert not (fake_comfy.root / "custom_nodes").exists()
+    assert not fake_internet.cdn_requests
+    assert not [r for r in fake_comfy.requests("/prompt") if r.get("method") == "POST"]
+
+
+def test_check_lists_a_disk_space_blocker_when_all_downloads_do_not_fit_together(
+    project: Path,
+    fake_internet: FakeInternet,
+    fake_disk: FakeDisk,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    one, two = in_catalog(
+        project,
+        fake_internet,
+        ("one.safetensors", WEIGHTS, False),
+        ("two.safetensors", WEIGHTS + b"more", False),
+    )
+    fake_disk.free = one + two - 1
+    first = txt2img_as(tmp_path, "first", checkpoint="one.safetensors")
+    second = txt2img_as(tmp_path, "second", checkpoint="two.safetensors")
+
+    code = main(["setup", str(first), str(second), "--check", "--yes"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.ERROR, out
+    assert lines(out, "DISK") == [f"DISK total sources=2 need={one + two} free={one + two - 1}"]
+    assert lines(out, "NO_SPACE") == [f"NO_SPACE second need={two} free={two - 1}"]
+    assert lines(out, "CLEAR") == [f"CLEAR first source={first}"]
+    assert lines(out, "BLOCKED") == [f"BLOCKED second blockers=NO_SPACE source={second}"]
+    assert not fake_internet.cdn_requests
+
+
+def test_check_counts_a_model_two_sources_share_once(
+    project: Path,
+    fake_internet: FakeInternet,
+    fake_disk: FakeDisk,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    [size] = in_catalog(project, fake_internet, ("shared.safetensors", WEIGHTS, False))
+    fake_disk.free = size
+    first = txt2img_as(tmp_path, "first", checkpoint="shared.safetensors")
+    second = txt2img_as(tmp_path, "second", checkpoint="shared.safetensors")
+
+    code = main(["setup", str(first), str(second), "--check", "--yes"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert lines(out, "DISK") == [f"DISK total sources=2 need={size} free={size}"]
+    assert not lines(out, "NO_SPACE")
+    assert len(lines(out, "CLEAR")) == 2

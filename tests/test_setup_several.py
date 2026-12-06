@@ -9,7 +9,7 @@ import pytest
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
 from fakes.internet import FakeInternet
-from fakes.plugin import FakeComfy
+from fakes.plugin import FakeComfy, FakeDisk
 
 FIXTURES = Path(__file__).parent / "fixtures" / "workflows"
 CHECKPOINT = "v1-5-pruned-emaonly.safetensors"
@@ -211,3 +211,42 @@ def test_a_ready_source_prints_each_check_line_once(
     assert len(lines(out, "SOURCE")) == 1
     assert len(lines(out, "VRAM")) == 1
     assert len(lines(out, "WROTE")) == 1
+
+
+def test_a_source_whose_downloads_no_longer_fit_after_the_earlier_ones_is_dropped(
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    fake_disk: FakeDisk,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    entries: list[dict[str, object]] = []
+    for filename, content in (("one.safetensors", b"one" * 100), ("two.safetensors", b"two" * 100)):
+        file = fake_internet.hf_file(f"someone/{filename}", filename, content)
+        entries.append(
+            {
+                "filename": filename,
+                "dest": "checkpoints",
+                "url": fake_internet.hf_url(file),
+                "sha256": file.sha256,
+                "size": file.size,
+            }
+        )
+    (project / "catalog.json").write_text(json.dumps({"models": entries}))
+    fake_disk.free = 500
+    first = txt2img_as(tmp_path, "first", checkpoint="one.safetensors")
+    second = txt2img_as(tmp_path, "second", checkpoint="two.safetensors")
+
+    code = main(["setup", str(first), str(second), "--yes"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.ERROR, out
+    assert lines(out, "NO_SPACE") == ["NO_SPACE second need=300 free=200"]
+    assert summary(out) == [
+        f"READY first dir={(project / 'workflows' / 'first').as_posix()}",
+        f"DROPPED second blockers=NO_SPACE source={second}",
+    ]
+    checkpoints = fake_comfy.root / "models" / "checkpoints"
+    assert (checkpoints / "one.safetensors").exists()
+    assert not (checkpoints / "two.safetensors").exists()

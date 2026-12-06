@@ -31,6 +31,11 @@ The check phase (`check_source`, `cg setup --check`) walks steps 1, 2 and 4
 without side effects: nothing is asked, downloaded or installed and no Workflow
 folder is written. It reports every blocker (exit codes 1, 4, 5 and 9) and
 returns the first one's code, or 0 when the Source is ready to install.
+Over several Sources, disk space is checked for all their downloads together
+(a model they share counts once): a Source whose downloads no longer fit after
+the earlier ones' gets `NO_SPACE`, at `--check` and before installing alike.
+`cg setup --check` prints every Source's blockers, a `DISK total` line, then
+`BLOCKED <id> blockers=` or `CLEAR <id>` per Source.
 
 `cg setup --from-manifest [id]` recreates the Node packs and models of existing
 Workflows (all, or one) from their Manifests on this ComfyUI: install the packs
@@ -149,7 +154,7 @@ def setup_workflow(
     force: bool = False,
     check: bool = False,
 ) -> ExitCode:
-    """Set up one or several Sources, or with `check` only report one Source's blockers.
+    """Set up one or several Sources, or with `check` only report their blockers.
 
     Every Source is checked first (quietly: only a dropped Source's check lines are
     shown); a Source with blockers is dropped, the others install one after another,
@@ -164,22 +169,7 @@ def setup_workflow(
     node_defs = None if comfy is None else node_definitions(comfy, reporter)
     if comfy is None or node_defs is None:
         return ExitCode.COMFY_DOWN
-    if check:
-        # One Source for now; a check over several Sources comes with disk space totals.
-        opened = open_source(specs[0], name, config, reporter)
-        if isinstance(opened, ExitCode):
-            return opened
-        return check_source(
-            opened,
-            config=config,
-            comfy=comfy,
-            node_defs=node_defs,
-            reporter=reporter,
-            yes=yes,
-            verify_existing=verify_existing,
-            model_urls=model_urls,
-        )
-    at_terminal = (stdin or sys.stdin).isatty()
+    at_terminal = not check and (stdin or sys.stdin).isatty()
     checked = [
         _check_quietly(
             spec,
@@ -192,9 +182,13 @@ def setup_workflow(
             verify_existing=verify_existing,
             model_urls=model_urls,
             at_terminal=at_terminal,
+            check=check,
         )
         for spec in specs
     ]
+    disk = _share_disk(checked, check=check)
+    if check:
+        return _report_check(checked, disk, reporter)
     outcomes: list[_Outcome] = []
     installed = 0
     for source in checked:
@@ -249,11 +243,13 @@ def _check_quietly(
     verify_existing: bool,
     model_urls: Mapping[str, str] | None,
     at_terminal: bool,
+    check: bool = False,
 ) -> _Checked:
     """The check phase with its lines held back: shown only if the Source is dropped.
 
     The check works on a copy of the Source and its Manifest, so the install phase
-    starts afresh and prints its own lines (no line appears twice).
+    starts afresh and prints its own lines (no line appears twice). With `check`
+    (`cg setup --check`) every blocker counts, a pickle model's Approval included.
     """
     held = Reporter(reporter.command, json_summary=False, out=io.StringIO())
     opened = open_source(spec, name, config, held)
@@ -276,7 +272,7 @@ def _check_quietly(
     for item in held.items:
         if item.code not in BLOCKERS or item.code in found:
             continue
-        if item.code == "NEEDS_APPROVAL" and item.fields.get("reason") == "pickle":
+        if not check and item.code == "NEEDS_APPROVAL" and item.fields.get("reason") == "pickle":
             # Only a download into quarantine can scan it: the install phase does that.
             continue
         if at_terminal and item.code in ASKED:
@@ -285,6 +281,79 @@ def _check_quietly(
     if code != ExitCode.OK and not found and not any(i.code in BLOCKERS for i in held.items):
         found.append(code.name)
     return _Checked(spec, opened, held.items, code, found, trial.manifest)
+
+
+def _share_disk(checked: list[_Checked], *, check: bool) -> Item | None:
+    """Disk space for the downloads of every Source together, in Source order.
+
+    A Source whose downloads no longer fit after the earlier Sources' gets a
+    `NO_SPACE <id> need= free=` blocker (`free` is what the earlier ones leave).
+    A model several Sources load is counted once. Sources that will not install
+    anyway (dropped; with `check`, out of space on their own) take no space.
+    Returns the `DISK total` line for several Sources, when free space is known.
+    """
+    free: int | None = None
+    taken = 0
+    total = 0
+    counted: set[tuple[str, str]] = set()
+    in_total: set[tuple[str, str]] = set()
+    for source in checked:
+        plan = next((item for item in source.items if item.code == "PLAN"), None)
+        if source.opened is None or plan is None:
+            continue
+        if free is None and "free" in plan.fields:
+            free = int(plan.fields["free"])
+        files = {
+            (item.fields.get("dest", ""), item.subject): int(item.fields.get("size") or 0)
+            for item in source.items
+            if item.code == "MISSING_MODEL"
+        }
+        planned = int(plan.fields["bytes"])
+        total += planned - sum(size for key, size in files.items() if key in in_total)
+        in_total |= files.keys()
+        if "NO_SPACE" in source.blockers or (source.blockers and not check):
+            continue
+        need = planned - sum(size for key, size in files.items() if key in counted)
+        if free is not None and taken + need > free:
+            subject = source.opened.workflow_id
+            source.items.append(
+                Item("NO_SPACE", subject, {"need": str(need), "free": str(free - taken)})
+            )
+            source.blockers.append("NO_SPACE")
+            source.code = source.code or ExitCode.ERROR
+            continue
+        taken += need
+        counted |= files.keys()
+    if len(checked) < 2 or free is None:
+        return None
+    return Item(
+        "DISK", "total", {"sources": str(len(checked)), "need": str(total), "free": str(free)}
+    )
+
+
+def _report_check(checked: list[_Checked], disk: Item | None, reporter: Reporter) -> ExitCode:
+    """`cg setup --check`: every Source's check lines, then one line per Source.
+
+    The `DISK total` line compares all downloads with the free disk. Then
+    `BLOCKED <id> blockers=` or `CLEAR <id>`; the exit code is the first blocked
+    Source's, 0 when every Source is ready to install.
+    """
+    first = ExitCode.OK
+    for source in checked:
+        for item in source.items:
+            reporter.item(item.code, item.subject, **item.fields)
+    if disk is not None:
+        reporter.item(disk.code, disk.subject, **disk.fields)
+    for source in checked:
+        subject = source.opened.workflow_id if source.opened is not None else source.spec
+        if source.blockers:
+            reporter.item(
+                "BLOCKED", subject, blockers=",".join(source.blockers), source=source.spec
+            )
+            first = first or source.code or ExitCode.ERROR
+        else:
+            reporter.item("CLEAR", subject, source=source.spec)
+    return first
 
 
 def _drop(source: _Checked, reporter: Reporter) -> _Outcome:
