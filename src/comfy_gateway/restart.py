@@ -15,7 +15,7 @@ Lines: `RESTARTED <url> method=manager|relaunch|launch seconds=`,
 `BUSY <url> running= pending= fix=` (exit 10), `RESTART_TIMEOUT <url> waited=`
 (exit 7), `REMOTE <url> disabled=restart note=` (exit 1), `NO_LAUNCHER` (exit 1;
 ComfyUI has no Manager and no `COMFY_LAUNCHER` is set, so it is left running).
-`try_restart` answers `MANUAL` instead of those last two, for `cg setup` to ask the
+`try_restart` answers `CannotRestart` instead of those last two, for `cg setup` to ask the
 user to restart ComfyUI themselves.
 """
 
@@ -26,7 +26,7 @@ import select
 import socket
 import time
 from collections.abc import Generator
-from typing import Final, Literal
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from comfy_gateway import host
@@ -42,8 +42,15 @@ GOING_DOWN_TIMEOUT = 30.0
 POLL = 0.1
 
 
-MANUAL: Final = "manual"
-"""`try_restart`'s answer when `cg` has no way to restart this ComfyUI: the user must."""
+@dataclass(frozen=True)
+class CannotRestart:
+    """`try_restart`'s answer when `cg` has no way to restart this ComfyUI: the user must.
+
+    Nothing was printed and ComfyUI was left as it was.
+    """
+
+    remote: bool = False
+    """A remote ComfyUI; else one without ComfyUI-Manager and no `COMFY_LAUNCHER` set."""
 
 
 def can_restart(config: Config, comfy: ComfyClient) -> bool:
@@ -66,10 +73,10 @@ def restart_comfy(
 ) -> ExitCode:
     """Restart ComfyUI; `REMOTE` or `NO_LAUNCHER` (exit 1) when `cg` cannot."""
     outcome = try_restart(config, reporter, force=force, timeout=timeout)
-    if outcome != MANUAL:
+    if not isinstance(outcome, CannotRestart):
         return outcome
     url = config.comfy_url or "-"
-    if config.comfy_is_remote:
+    if outcome.remote:
         reporter.item("REMOTE", url, disabled="restart", note=REMOTE_DISABLED)
     else:
         reporter.item(
@@ -84,15 +91,15 @@ def try_restart(
     *,
     force: bool = False,
     timeout: float = RESTART_TIMEOUT,
-) -> ExitCode | Literal["manual"]:
-    """Restart ComfyUI, or `MANUAL` (nothing printed, ComfyUI left as it was) when `cg` cannot.
+) -> ExitCode | CannotRestart:
+    """Restart ComfyUI, or `CannotRestart` (nothing printed) when `cg` has no way to.
 
     `cg` cannot restart a remote ComfyUI, nor one without ComfyUI-Manager when no
     `COMFY_LAUNCHER` is set: stopping it would leave nothing to start it again.
     The busy check comes first, so a busy ComfyUI is reported as `BUSY` either way.
     """
     if config.comfy_is_remote:
-        return MANUAL
+        return CannotRestart(remote=True)
     target = require_comfy(config, reporter)
     if target is None:
         return ExitCode.COMFY_DOWN
@@ -102,7 +109,7 @@ def try_restart(
     launcher = config.comfy_launcher
     if state == State.DOWN:
         if not launcher:
-            return MANUAL
+            return CannotRestart()
         return _launch_and_wait(config, launcher, url, "launch", started, timeout, reporter)
     if not force:
         busy = _in_use(url, state)
@@ -122,7 +129,7 @@ def try_restart(
     if rebooted:
         return _wait_up(url, "manager", started, timeout, reporter)
     if not launcher:
-        return MANUAL  # stopping it would leave nothing to start it again
+        return CannotRestart()  # stopping it would leave nothing to start it again
     _stop(url)
     return _launch_and_wait(config, launcher, url, "relaunch", started, timeout, reporter)
 

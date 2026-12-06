@@ -74,13 +74,13 @@ from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.commands import load_config, node_definitions, require_comfy
 from comfy_gateway.config import Config
 from comfy_gateway.jsonfile import write_json
-from comfy_gateway.levels import SKIP, default_level
+from comfy_gateway.levels import SKIP, Level, default_level
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, DownloadPlan, bound_requirement, prepare_models
 from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, reload_nodes
 from comfy_gateway.output import ExitCode, Item, Reporter
-from comfy_gateway.restart import MANUAL, can_restart
+from comfy_gateway.restart import CannotRestart, can_restart
 from comfy_gateway.sources import Source, SourceError, read
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.workflows import (
@@ -176,7 +176,7 @@ class _Run:
     verify_existing: bool
     model_urls: Mapping[str, str] | None
     stdin: TextIO | None
-    level: str | None
+    level: Level | None
     """The Test level for every Source (`--test`), or None for each Source's default."""
 
     def finish(self, opened: OpenedSource, node_defs: dict[str, Any]) -> _Outcome:
@@ -272,14 +272,14 @@ def _restart_once(
     (known up front, or found on trying), then run `rerun` again (or nothing more
     when `rerun` is None); `method=cg` when `rerun --restart` (or `cg restart`) will.
     """
-    method = "cg" if can_restart(config, comfy) else MANUAL
-    if consent and method != MANUAL:
+    method = "cg" if can_restart(config, comfy) else "manual"
+    if consent and method == "cg":
         classes = sorted({cls for found in waiting.values() for cls in found})
         code, node_defs = reload_nodes(config, comfy, classes, reporter, force=force)
-        if code != MANUAL:
+        if not isinstance(code, CannotRestart):
             return _Restart(code, node_defs)
-        method = MANUAL
-    if method == MANUAL:
+        method = "manual"
+    if method == "manual":
         fix = "restart ComfyUI yourself" + (f", then {rerun}" if rerun else "")
     else:
         fix = f"{rerun} --restart" if rerun else "cg restart"
@@ -300,7 +300,7 @@ def setup_workflow(
     force: bool = False,
     check: bool = False,
     restart: bool = False,
-    test_level: str | None = None,
+    test_level: Level | None = None,
 ) -> ExitCode:
     """Set up one or several Sources, or with `check` only report their blockers.
 
@@ -587,7 +587,7 @@ def install_node_packs(
 
 
 def finish_source(
-    opened: OpenedSource, run: _Run, node_defs: dict[str, Any], level: str
+    opened: OpenedSource, run: _Run, node_defs: dict[str, Any], level: Level
 ) -> ExitCode:
     """Steps 3-7 of the install phase, stopping at the first blocker.
 

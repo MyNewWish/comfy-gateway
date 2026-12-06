@@ -35,7 +35,7 @@ from comfy_gateway.comfy_client import ComfyRejected, ComfyUnavailable
 from comfy_gateway.commands import load_config, require_comfy
 from comfy_gateway.jobs import BUNDLED_FIXTURES, Job, JobError, Jobs, probe
 from comfy_gateway.jsonfile import write_json
-from comfy_gateway.levels import SKIP
+from comfy_gateway.levels import SKIP, Level
 from comfy_gateway.mapping import Mapping, MappingError
 from comfy_gateway.mapping.resolve import MAX_RANDOM_SEED
 from comfy_gateway.mapping.schema import MEDIA_TYPES
@@ -61,7 +61,7 @@ class Problem:
 
 
 def test_workflow(
-    name: str, *, timeout: float, reporter: Reporter, level: str | None = None
+    name: str, *, timeout: float, reporter: Reporter, level: Level | None = None
 ) -> ExitCode:
     """Test run `name` at `level` (None: `standard` for a Predefined Template, else `quick`)."""
     config = load_config(reporter)
@@ -237,7 +237,7 @@ def _finish(
     name: str,
     problems: list[Problem],
     run_dir: Path | None,
-    level: str,
+    level: Level,
 ) -> ExitCode:
     for problem in problems:
         reporter.item(problem.code, name, **problem.fields())

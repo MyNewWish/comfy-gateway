@@ -18,14 +18,16 @@ its `min`/`max`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final, Literal
 
 from comfy_gateway import templates
 from comfy_gateway.mapping import Mapping
 from comfy_gateway.workflows import WorkflowFolder
 
-LEVELS = ("skip", "quick", "standard", "full")
-SKIP = "skip"
+Level = Literal["skip", "quick", "standard", "full"]
+"""A Test level."""
+LEVELS: tuple[Level, ...] = ("skip", "quick", "standard", "full")
+SKIP: Final = "skip"
 
 REFERENCE_VIDEO_S = 5
 REFERENCE_VIDEO_LONG_SIDE = 768
@@ -55,7 +57,7 @@ class LevelPlan:
         return {**kept, **self.overrides}
 
 
-def plan(level: str, task: str | None, loaded: Mapping) -> LevelPlan:
+def plan(level: Level, task: str | None, loaded: Mapping) -> LevelPlan:
     """What `level` sets for a Workflow serving `task` (nothing when it has no Task)."""
     media = task.partition("2")[2] if task else ""
     if level == "quick":
@@ -83,7 +85,7 @@ def plan(level: str, task: str | None, loaded: Mapping) -> LevelPlan:
     )
 
 
-def default_level(spec: str) -> str:
+def default_level(spec: str) -> Level:
     """The Test level of a Source set up, or a Workflow tested, without a level.
 
     `standard` (the Task's reference job) for a Predefined Template, whose run

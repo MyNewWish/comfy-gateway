@@ -11,13 +11,15 @@ It informs and never blocks (`cg setup`, `cg doctor`).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from comfy_gateway.host import Gpu
 from comfy_gateway.manifest import Manifest
 from comfy_gateway.output import GIB, Reporter
 from comfy_gateway.values import as_int
 
+Rating = Literal["ok", "tight", "insufficient", "unknown"]
+"""How a Workflow's models fit this machine's largest GPU (`unknown` without a GPU)."""
 VRAM_OVERHEAD = 1.15
 """Weights plus activations: a GPU with this much more VRAM than the models is `ok`."""
 VRAM_TIGHT = 0.7
@@ -34,8 +36,7 @@ class VramFit:
     need_gb: float
     gpu_gb: float | None
     """This machine's largest GPU, None when no GPU was detected."""
-    rating: str
-    """ok, tight, insufficient, or unknown without a GPU."""
+    rating: Rating
 
     def fields(self) -> dict[str, str]:
         """`need_gb= [gpu_gb=] rating=`, as the `VRAM` line and the inventory show them."""
@@ -62,6 +63,7 @@ def vram_fit(model_bytes: int, override: float | None, gpus: list[Gpu]) -> VramF
     if not gpus:
         return VramFit(need_gb, None, "unknown")
     have_gb = round(max(g.vram_mib for g in gpus) / 1024, 1)
+    rating: Rating
     if have_gb >= need_gb:
         rating = "ok"
     elif have_gb >= need_gb * VRAM_TIGHT:
