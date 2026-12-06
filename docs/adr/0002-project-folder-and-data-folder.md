@@ -10,3 +10,6 @@ This repo ships the package and skills only. `cg init` creates a Project folder 
 
 ## Consequences
 Two locations to reason about; every path in code goes through Config. A Project folder is portable and reproducible on its own.
+
+## Amendment (2026-12-06): tested state
+Each Workflow folder holds a `tested.json` recording the Test level the Workflow last passed (or `null` when it is marked untested). That is part of the Workflow's configuration, like its Mapping and Manifest: it travels with the Project folder and decides how the Workflow is listed. The Test runs themselves (jobs, outputs, `result.json`) stay in the Data folder.
