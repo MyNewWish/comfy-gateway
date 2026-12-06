@@ -19,6 +19,12 @@ The pipeline, one step after another (later tickets slot in where marked):
 6. validate the Mapping against the node definitions;
 7. a Test run (`cg test`), then `READY <id> dir=<folder>`.
 
+That is the install phase (`install_source`), which stops at its first blocker.
+The check phase (`check_source`, `cg setup --check`) walks steps 1, 2 and 4
+without side effects: nothing is asked, downloaded or installed and no Workflow
+folder is written. It reports every blocker (exit codes 1, 4, 5 and 9) and
+returns the first one's code, or 0 when the Source is ready to install.
+
 `cg setup --from-manifest [id]` recreates the Node packs and models of existing
 Workflows (all, or one) from their Manifests on this ComfyUI: install the packs
 whose classes ComfyUI lacks (reusing Approvals that still match the pinned
@@ -35,6 +41,7 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TextIO, cast
 
@@ -48,7 +55,7 @@ from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
 from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, reload_nodes
 from comfy_gateway.output import ExitCode, Reporter
-from comfy_gateway.sources import SourceError, read
+from comfy_gateway.sources import Source, SourceError, read
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.workflows import (
     MANIFEST_FILE,
@@ -57,6 +64,18 @@ from comfy_gateway.workflows import (
     WorkflowFolder,
     list_workflows,
 )
+
+
+@dataclass
+class OpenedSource:
+    """A Source read for setup, with the Workflow folder and Manifest it lands in."""
+
+    spec: str
+    name: str | None
+    source: Source
+    workflow_id: str
+    folder: WorkflowFolder
+    manifest: Manifest
 
 
 def setup_workflow(
@@ -70,7 +89,9 @@ def setup_workflow(
     model_urls: Mapping[str, str] | None = None,
     stdin: TextIO | None = None,
     force: bool = False,
+    check: bool = False,
 ) -> ExitCode:
+    """Set a Source up (the install phase), or with `check` only report its blockers."""
     config = load_config(reporter)
     if config is None:
         return ExitCode.ERROR
@@ -78,8 +99,39 @@ def setup_workflow(
     node_defs = None if comfy is None else node_definitions(comfy, reporter)
     if comfy is None or node_defs is None:
         return ExitCode.COMFY_DOWN
+    opened = open_source(spec, name, config, reporter)
+    if isinstance(opened, ExitCode):
+        return opened
+    if check:
+        return check_source(
+            opened,
+            config=config,
+            comfy=comfy,
+            node_defs=node_defs,
+            reporter=reporter,
+            yes=yes,
+            verify_existing=verify_existing,
+            model_urls=model_urls,
+        )
+    return install_source(
+        opened,
+        config=config,
+        comfy=comfy,
+        node_defs=node_defs,
+        reporter=reporter,
+        timeout=timeout,
+        yes=yes,
+        verify_existing=verify_existing,
+        model_urls=model_urls,
+        stdin=stdin,
+        force=force,
+    )
 
-    # 1. Source
+
+def open_source(
+    spec: str, name: str | None, config: Config, reporter: Reporter
+) -> OpenedSource | ExitCode:
+    """Step 1: read the Source and the Manifest of the Workflow it becomes."""
     try:
         source = read(spec, config)
     except SourceError as error:
@@ -94,7 +146,6 @@ def setup_workflow(
         format=source.format,
         workflow=workflow_id,
     )
-
     folder = WorkflowFolder(config.workflows_dir / workflow_id)
     try:
         manifest = Manifest.load(folder.path / MANIFEST_FILE)
@@ -102,6 +153,81 @@ def setup_workflow(
         reporter.item("INVALID_MANIFEST", workflow_id, detail=str(error))
         return ExitCode.ERROR
     manifest.set_source(spec)
+    return OpenedSource(spec, name, source, workflow_id, folder, manifest)
+
+
+def check_source(
+    opened: OpenedSource,
+    *,
+    config: Config,
+    comfy: ComfyClient,
+    node_defs: dict[str, Any],
+    reporter: Reporter,
+    yes: bool = False,
+    verify_existing: bool = False,
+    model_urls: Mapping[str, str] | None = None,
+) -> ExitCode:
+    """The check phase: report every blocker of a Source, change nothing.
+
+    Nothing is asked, downloaded or installed and no Workflow folder is written.
+    Blockers are those of exit codes 1 (unknown node classes, unresolved models),
+    4 (missing secrets), 5 (Approvals) and 9 (downloads awaiting confirmation);
+    the code returned is the one setup would stop at first (Node packs, then
+    models: secret, Approval, error, confirmation). Node classes whose
+    packs are not installed yet get stand-in definitions, so the models of the
+    nodes ComfyUI does know are still checked.
+    """
+    first = ExitCode.OK
+    missing = sorted(opened.source.node_classes - set(node_defs))
+    if missing:
+        for cls in missing:
+            reporter.item("MISSING_NODE", cls, workflow=opened.workflow_id)
+        packs = packs_for(config, opened.workflow_id, missing, opened.manifest, reporter)
+        install_packs(config, comfy, packs, reporter, check=True)
+        first = packs.code
+        node_defs = {**{cls: {"input": {}} for cls in missing}, **node_defs}
+    try:
+        graph = opened.source.to_api(node_defs)
+    except SourceError as error:
+        reporter.item("SOURCE_ERROR", opened.spec, detail=str(error))
+        return first or ExitCode.ERROR
+    _record_model_links(opened, model_urls, reporter)
+    prepared = _prepare_models(
+        opened,
+        config=config,
+        comfy=comfy,
+        graph=graph,
+        node_defs=node_defs,
+        reporter=reporter,
+        yes=yes,
+        verify_existing=verify_existing,
+        stdin=None,
+        check=True,
+    )
+    return first or prepared.code
+
+
+def install_source(
+    opened: OpenedSource,
+    *,
+    config: Config,
+    comfy: ComfyClient,
+    node_defs: dict[str, Any],
+    reporter: Reporter,
+    timeout: float,
+    yes: bool = False,
+    verify_existing: bool = False,
+    model_urls: Mapping[str, str] | None = None,
+    stdin: TextIO | None = None,
+    force: bool = False,
+) -> ExitCode:
+    """The install phase: steps 2-7, stopping at the first blocker."""
+    source, workflow_id, folder, manifest = (
+        opened.source,
+        opened.workflow_id,
+        opened.folder,
+        opened.manifest,
+    )
 
     # 2. Node classes: their packs, Approval, install, restart
     missing = sorted(source.node_classes - set(node_defs))
@@ -125,43 +251,26 @@ def setup_workflow(
     try:
         graph = source.to_api(node_defs)
     except SourceError as error:
-        reporter.item("SOURCE_ERROR", spec, detail=str(error))
+        reporter.item("SOURCE_ERROR", opened.spec, detail=str(error))
         return ExitCode.ERROR
 
     # 4. Models: the Source's own links go into the Manifest.
-    for link in source.model_links:
-        fields = {"dest": link.directory, "url": link.url}
-        if link.sha256:
-            fields["sha256"] = link.sha256
-        reporter.item("MODEL_LINK", link.filename, **fields)
-        manifest.add_model_link(link)
-    for filename, url in (model_urls or {}).items():
-        entry = manifest.model(filename)
-        if entry.get("url") != url:
-            # Another file: the old one's size, hash and Approval do not describe it.
-            for key in ("size", "sha256", "approval"):
-                entry.pop(key, None)
-        entry["url"] = url
-    confirm = f"cg setup {spec}" + (f" --name {name}" if name else "") + " --yes"
-    try:
-        prepared = prepare_models(
-            config=config,
-            comfy=comfy,
-            workflow_id=workflow_id,
-            graph=graph,
-            node_defs=node_defs,
-            manifest=manifest,
-            reporter=reporter,
-            yes=yes,
-            verify_existing=verify_existing,
-            confirm=confirm,
-            stdin=stdin,
-        )
-    except CatalogError as error:
-        reporter.item("INVALID_CATALOG", "catalog.json", detail=str(error))
-        return ExitCode.ERROR
+    _record_model_links(opened, model_urls, reporter)
+    prepared = _prepare_models(
+        opened,
+        config=config,
+        comfy=comfy,
+        graph=graph,
+        node_defs=node_defs,
+        reporter=reporter,
+        yes=yes,
+        verify_existing=verify_existing,
+        stdin=stdin,
+    )
     if prepared.code == ExitCode.COMFY_DOWN:
         return prepared.code
+    if prepared.catalog_error:
+        return ExitCode.ERROR
     node_defs = prepared.node_defs
 
     # 5. Mapping (merged with the user's edits), then the Workflow folder
@@ -206,6 +315,67 @@ def setup_workflow(
     if code == ExitCode.OK:
         reporter.item("READY", workflow_id, dir=folder.path.as_posix())
     return code
+
+
+def _record_model_links(
+    opened: OpenedSource, model_urls: Mapping[str, str] | None, reporter: Reporter
+) -> None:
+    """The Source's own model links and the `--model` URLs, into the Manifest."""
+    for link in opened.source.model_links:
+        fields = {"dest": link.directory, "url": link.url}
+        if link.sha256:
+            fields["sha256"] = link.sha256
+        reporter.item("MODEL_LINK", link.filename, **fields)
+        opened.manifest.add_model_link(link)
+    for filename, url in (model_urls or {}).items():
+        entry = opened.manifest.model(filename)
+        if entry.get("url") != url:
+            # Another file: the old one's size, hash and Approval do not describe it.
+            for key in ("size", "sha256", "approval"):
+                entry.pop(key, None)
+        entry["url"] = url
+
+
+@dataclass
+class _Models:
+    code: ExitCode
+    node_defs: dict[str, Any]
+    catalog_error: bool = False
+
+
+def _prepare_models(
+    opened: OpenedSource,
+    *,
+    config: Config,
+    comfy: ComfyClient,
+    graph: dict[str, Any],
+    node_defs: dict[str, Any],
+    reporter: Reporter,
+    yes: bool,
+    verify_existing: bool,
+    stdin: TextIO | None,
+    check: bool = False,
+) -> _Models:
+    confirm = f"cg setup {opened.spec}" + (f" --name {opened.name}" if opened.name else "")
+    try:
+        prepared = prepare_models(
+            config=config,
+            comfy=comfy,
+            workflow_id=opened.workflow_id,
+            graph=graph,
+            node_defs=node_defs,
+            manifest=opened.manifest,
+            reporter=reporter,
+            yes=yes,
+            verify_existing=verify_existing,
+            confirm=f"{confirm} --yes",
+            stdin=stdin,
+            check=check,
+        )
+    except CatalogError as error:
+        reporter.item("INVALID_CATALOG", "catalog.json", detail=str(error))
+        return _Models(ExitCode.ERROR, node_defs, catalog_error=True)
+    return _Models(prepared.code, prepared.node_defs)
 
 
 def setup_from_manifest(
