@@ -37,6 +37,14 @@ class VramFit:
     rating: str
     """ok, tight, insufficient, or unknown without a GPU."""
 
+    def fields(self) -> dict[str, str]:
+        """`need_gb= [gpu_gb=] rating=`, as the `VRAM` line and the inventory show them."""
+        fields = {"need_gb": f"{self.need_gb:g}"}
+        if self.gpu_gb is not None:
+            fields["gpu_gb"] = f"{self.gpu_gb:g}"
+        fields["rating"] = self.rating
+        return fields
+
 
 def min_vram_gb(manifest: Manifest) -> float | None:
     """The Manifest's `min_vram_gb` override, when it is a number."""
@@ -68,15 +76,5 @@ def rate_vram(
 ) -> None:
     """Print the `VRAM` line; nothing when neither sizes nor `min_vram_gb` are known."""
     fit = vram_fit(model_bytes, min_vram_gb(manifest), gpus)
-    if fit is None:
-        return
-    if fit.gpu_gb is None:
-        reporter.item("VRAM", workflow_id, need_gb=f"{fit.need_gb:g}", rating=fit.rating)
-        return
-    reporter.item(
-        "VRAM",
-        workflow_id,
-        need_gb=f"{fit.need_gb:g}",
-        gpu_gb=f"{fit.gpu_gb:g}",
-        rating=fit.rating,
-    )
+    if fit is not None:
+        reporter.item("VRAM", workflow_id, **fit.fields())

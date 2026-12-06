@@ -281,6 +281,52 @@ def test_rerunning_setup_after_an_update_clears_the_flag_and_keeps_mapping_edits
     assert kept["prompt_guide"] == "Only head-and-shoulders portraits."
 
 
+def test_a_custom_workflow_row_shows_its_state_size_vram_fit_and_requirements(
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_nvidia_smi: FakeNvidiaSmi,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")  # b"weights"
+    assert main(["setup", str(TXT2IMG)]) == ExitCode.OK, capsys.readouterr().out
+    path = project / "workflows" / "txt2img" / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    manifest["min_vram_gb"] = 30
+    path.write_text(json.dumps(manifest), "utf-8")
+    fake_comfy.stop()  # read from disk alone
+
+    code = main(["templates"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    row = rows(out)["txt2img"]
+    assert row["section"] == "custom"
+    assert row["state"] == "installed"
+    assert row["size"] == str(len(b"weights"))
+    assert (row["need_gb"], row["gpu_gb"], row["rating"]) == ("30", "24", "tight")
+    assert row["note"] == "slower, offloads"
+    assert row["requires"] == "none"
+
+
+def test_a_custom_workflow_its_gpu_cannot_hold_is_hidden_unless_all(
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_nvidia_smi: FakeNvidiaSmi,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
+    assert main(["setup", str(TXT2IMG)]) == ExitCode.OK, capsys.readouterr().out
+    path = project / "workflows" / "txt2img" / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    manifest["min_vram_gb"] = 80
+    path.write_text(json.dumps(manifest), "utf-8")
+
+    assert main(["templates"]) == ExitCode.OK
+    assert "txt2img" not in rows(capsys.readouterr().out)
+    assert main(["templates", "--all"]) == ExitCode.OK
+    assert rows(capsys.readouterr().out)["txt2img"]["rating"] == "insufficient"
+
+
 def test_custom_workflows_never_show_update_available(
     project: Path,
     shipped: Path,
