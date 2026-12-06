@@ -1,6 +1,7 @@
 """The `music3` Predefined Template: MiniMax Music-3 songs from a style caption and lyrics."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,11 +19,10 @@ def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.Monkey
     return project_dir
 
 
-def _inputs_of(prompt: dict[str, dict[str, object]], class_type: str) -> dict[str, object]:
+def _inputs_of(prompt: dict[str, Any], class_type: str) -> dict[str, Any]:
+    """The inputs of the one node of this class in a submitted prompt."""
     (node,) = [n for n in prompt.values() if n["class_type"] == class_type]
-    inputs = node["inputs"]
-    assert isinstance(inputs, dict)
-    return inputs  # pyright: ignore[reportUnknownVariableType]
+    return node["inputs"]
 
 
 def test_music3_standard_test_run_makes_a_30_second_song_from_its_caption_and_lyrics(
