@@ -356,6 +356,18 @@ async def test_each_job_has_its_own_log(client: AsyncOpenAI, project: Path) -> N
     assert record["prompt_id"] in text
 
 
+async def test_an_api_job_records_its_seconds_and_cost_params(
+    client: AsyncOpenAI, project: Path
+) -> None:
+    await client.images.generate(model="txt2img", prompt="a cat", size="64x64")
+
+    (record,) = (project / "data" / "outputs").glob("*/*/job.json")
+    job = json.loads(record.read_text())
+    assert job["seconds"] >= 0
+    # The txt2img fixture's steps default is 20.
+    assert job["cost"] == {"width": 64, "height": 64, "steps": 20}
+
+
 @pytest.mark.parametrize(
     ("base", "headers"),
     [
