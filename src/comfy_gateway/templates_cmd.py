@@ -7,7 +7,7 @@ One line per Template in the predefined section::
         description= state=installed|partial|not_installed|unknown [remaining=<bytes>]
         size=<bytes>|unknown need_gb=|unknown [gpu_gb=] rating=ok|tight|insufficient|unknown
         [note="slower, offloads"] requires=none|HF_TOKEN [licence=<url>]
-        [installed_version=<version>|unknown [update_available=yes]]
+        [installed_version=<version>|unknown [update_available=yes]] time=<seconds>|not_measured
 
 `state` is `installed` when a Workflow set up from the Template is in the Project
 and all its models are on disk, `partial` (with the bytes still to download) when
@@ -21,6 +21,10 @@ An installed Template shows the `version` its Workflow was set up from (recorded
 in the Manifest's `source`), and `update_available=yes` when the shipped
 `version` is newer. Updating is re-running `cg setup template:<name>`, which
 merges the Mapping and keeps the user's edits. Custom Workflows are never flagged.
+
+`time` is the median seconds of this machine's runs of the installed Workflow at
+its Task's reference job (`comfy_gateway.timing`), on predefined and custom rows
+alike; `not_measured` when there is none, or the Template is not set up.
 
 ComfyUI is not needed: the models are read from each installed Workflow's
 Manifest, else from the Template's graph and the Catalog, and looked up in
@@ -44,9 +48,10 @@ from comfy_gateway.models.vram import min_vram_gb, vram_fit
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.sources.read import TEMPLATE_PREFIX
 from comfy_gateway.templates import CuratedTemplate, curated
+from comfy_gateway.timing import NOT_MEASURED, RunTimes
 from comfy_gateway.trust import manifests
 from comfy_gateway.values import as_int, as_str
-from comfy_gateway.workflows import MAPPING_FILE
+from comfy_gateway.workflows import MAPPING_FILE, WorkflowFolder
 
 TIGHT_NOTE = "slower, offloads"
 
@@ -70,7 +75,7 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
         reporter.item("INVALID_CATALOG", "catalog.json", detail=str(error))
         return ExitCode.ERROR
     folders = None
-    installed: dict[str, Manifest] = {}
+    installed: dict[str, tuple[Manifest, WorkflowFolder]] = {}
     if config is not None:
         folders = ModelFolders(config, ComfyClient(config.comfy_url) if config.comfy_url else None)
         for item in manifests(config):
@@ -85,12 +90,16 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
                 and spec.startswith(TEMPLATE_PREFIX)
                 and (item.path.parent / MAPPING_FILE).is_file()
             ):
-                installed.setdefault(spec[len(TEMPLATE_PREFIX) :], item.manifest)
+                installed.setdefault(
+                    spec[len(TEMPLATE_PREFIX) :],
+                    (item.manifest, WorkflowFolder(item.path.parent)),
+                )
     gpus = host.probe_gpus()
+    times = RunTimes(config)
     for template in curated():
         if task is not None and task not in template.tasks:
             continue
-        manifest = installed.get(template.name)
+        manifest, workflow = installed.get(template.name, (None, None))
         models = _manifest_models(manifest) if manifest else _graph_models(template, catalog)
         sizes = [m.size for m in models]
         size = sum(s for s in sizes if s is not None)
@@ -125,8 +134,9 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
             fields["licence"] = ",".join(licences)
         if manifest is not None:
             fields.update(_update(_recorded_version(manifest), template.version))
+        fields["time"] = times.time(workflow) if workflow else NOT_MEASURED
         reporter.item("TEMPLATE", template.name, **fields)
-    list_custom(task, reporter)
+    list_custom(task, reporter, times)
     return ExitCode.OK
 
 
