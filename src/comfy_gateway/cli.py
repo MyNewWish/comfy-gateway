@@ -145,9 +145,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "Manifests",
     )
     setup.add_argument(
+        "--restart",
+        action="store_true",
+        help="restart ComfyUI once after all installs when Node packs were installed (without "
+        "it, setup prints RESTART_NEEDED and skips those Workflows' Test runs)",
+    )
+    setup.add_argument(
         "--force",
         action="store_true",
-        help="restart ComfyUI after installing Node packs even while prompts are queued",
+        help="with --restart, restart ComfyUI even while prompts are queued",
     )
     setup.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each test Job"
@@ -344,6 +350,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 yes=args.yes,
                 verify_existing=args.verify_existing,
                 force=args.force,
+                restart=args.restart,
             )
             return reporter.finish(code)
         if not args.sources:
@@ -366,6 +373,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             model_urls=model_urls,
             force=args.force,
             check=args.check,
+            restart=args.restart,
         )
         return reporter.finish(code)
     if args.command == "models":

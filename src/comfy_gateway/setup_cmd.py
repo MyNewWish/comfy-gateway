@@ -3,7 +3,8 @@
 With several Sources (mixed: files, `template:<name>`, URLs), every Source is
 checked first; one with blockers is dropped (`DROPPED blockers=`, with its check
 lines) and the rest install one after another, a failure not stopping the others.
-The end summary has one line per Source: `READY`, `FAILED reason=` or `DROPPED`.
+The end summary has one line per Source: `READY`, `RESTART_PENDING`,
+`FAILED reason=` or `DROPPED`.
 At a terminal, Approvals and download confirmations are not blockers: the install
 phase asks for them. The steps below are those of one Source.
 
@@ -13,8 +14,12 @@ The pipeline, one step after another (later tickets slot in where marked):
 2. node classes ComfyUI does not know -> `MISSING_NODE`, then (`comfy_gateway.nodes`)
    their Node packs from ComfyUI-Manager's node database, a Trust report and the
    user's Approval for each (the Manifest entry is written before stopping with
-   `NEEDS_APPROVAL`), install from the pinned zip, and a restart of ComfyUI
-   (refused while prompts are queued unless `--force`);
+   `NEEDS_APPROVAL`) and install from the pinned zip. ComfyUI loads them only
+   after a restart, which needs the user's consent (`--restart`): one restart
+   after every Source's installs (refused while prompts are queued unless
+   `--force`), then steps 3-7 of those Sources. Without consent, or when `cg`
+   cannot restart this ComfyUI (`method=manual`), one `RESTART_NEEDED` line
+   says how to go on and those Sources end as `RESTART_PENDING`;
 3. convert to API format with ComfyUI's node definitions;
 4. models (`models.prepare_models`): match loader options, resolve URLs
    (workflow links -> Catalog -> Hugging Face search), plan, download with
@@ -26,7 +31,8 @@ The pipeline, one step after another (later tickets slot in where marked):
 6. validate the Mapping against the node definitions;
 7. a Test run (`cg test`), then `READY <id> dir=<folder>`.
 
-That is the install phase (`install_source`), which stops at its first blocker.
+That is the install phase (`install_node_packs`, then `finish_source`), which
+stops at its first blocker.
 The check phase (`check_source`, `cg setup --check`) walks steps 1, 2 and 4
 without side effects: nothing is asked, downloaded or installed and no Workflow
 folder is written. It reports every blocker (exit codes 1, 4, 5 and 9) and
@@ -40,8 +46,8 @@ the earlier ones' gets `NO_SPACE`, at `--check` and before installing alike.
 `cg setup --from-manifest [id]` recreates the Node packs and models of existing
 Workflows (all, or one) from their Manifests on this ComfyUI: install the packs
 whose classes ComfyUI lacks (reusing Approvals that still match the pinned
-commit; one restart for all), download what is missing, verify hashes, rewrite
-file names to what this ComfyUI lists.
+commit; one restart for all with `--restart`, else `RESTART_NEEDED`), download
+what is missing, verify hashes, rewrite file names to what this ComfyUI lists.
 
 Exit codes: 1 unreadable Source, unknown node classes, failed pack install,
 unresolved model or failed download, 4 missing secret (gated model), 5 a Node
@@ -70,6 +76,7 @@ from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
 from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, reload_nodes
 from comfy_gateway.output import ExitCode, Item, Reporter
+from comfy_gateway.restart import MANUAL
 from comfy_gateway.sources import Source, SourceError, read
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.workflows import (
@@ -141,6 +148,100 @@ class _Outcome:
     exit_code: ExitCode
 
 
+@dataclass
+class _Pending:
+    """A Source whose new Node packs wait for ComfyUI's restart (steps 3-7 come after it)."""
+
+    index: int
+    """Its place in the end summary."""
+    opened: OpenedSource
+    classes: list[str]
+
+
+@dataclass
+class _Run:
+    """What installing each Source of one `cg setup` shares."""
+
+    config: Config
+    comfy: ComfyClient
+    reporter: Reporter
+    timeout: float
+    yes: bool
+    verify_existing: bool
+    model_urls: Mapping[str, str] | None
+    stdin: TextIO | None
+
+    def finish(self, opened: OpenedSource, node_defs: dict[str, Any]) -> _Outcome:
+        """Steps 3-7 of one Source, as its summary line."""
+        code = finish_source(
+            opened,
+            config=self.config,
+            comfy=self.comfy,
+            node_defs=node_defs,
+            reporter=self.reporter,
+            timeout=self.timeout,
+            yes=self.yes,
+            verify_existing=self.verify_existing,
+            model_urls=self.model_urls,
+            stdin=self.stdin,
+        )
+        if code != ExitCode.OK:
+            return _failed(opened, code)
+        return _Outcome("READY", opened.workflow_id, {"dir": opened.folder.path.as_posix()}, code)
+
+    def after_restart(
+        self,
+        pending: list[_Pending],
+        outcomes: list[_Outcome | None],
+        *,
+        consent: bool,
+        force: bool,
+    ) -> None:
+        """One restart for every Source that installed Node packs, then their steps 3-7.
+
+        Without consent (`--restart`), or when `cg` cannot restart this ComfyUI,
+        one `RESTART_NEEDED` line says how to go on and the Sources wait
+        (`RESTART_PENDING`): their Test runs, and the steps before them, need the
+        restart.
+        """
+        method = "cg"
+        if consent:
+            classes = sorted({cls for source in pending for cls in source.classes})
+            code, node_defs = reload_nodes(
+                self.config, self.comfy, classes, self.reporter, force=force
+            )
+            if code == MANUAL:
+                method = MANUAL
+            elif node_defs is None:
+                for source in pending:
+                    outcomes[source.index] = _failed(source.opened, code)
+                return
+            else:
+                for source in pending:
+                    if any(cls not in node_defs for cls in source.classes):
+                        outcomes[source.index] = _failed(source.opened, ExitCode.ERROR)
+                    else:
+                        outcomes[source.index] = self.finish(source.opened, node_defs)
+                        # It may have downloaded models ComfyUI now lists.
+                        node_defs = node_definitions(self.comfy, self.reporter) or node_defs
+                return
+        specs = " ".join(source.opened.spec for source in pending)
+        if len(pending) == 1 and pending[0].opened.name:
+            specs += f" --name {pending[0].opened.name}"
+        if method == MANUAL:
+            fix = f"restart ComfyUI yourself, then cg setup {specs}"
+        else:
+            fix = f"cg setup {specs} --restart"
+        workflows = ",".join(source.opened.workflow_id for source in pending)
+        url = self.comfy.url
+        self.reporter.item("RESTART_NEEDED", url, workflows=workflows, method=method, fix=fix)
+        for source in pending:
+            fields = {"source": source.opened.spec}
+            outcomes[source.index] = _Outcome(
+                "RESTART_PENDING", source.opened.workflow_id, fields, ExitCode.OK
+            )
+
+
 def setup_workflow(
     specs: Sequence[str],
     *,
@@ -153,14 +254,16 @@ def setup_workflow(
     stdin: TextIO | None = None,
     force: bool = False,
     check: bool = False,
+    restart: bool = False,
 ) -> ExitCode:
     """Set up one or several Sources, or with `check` only report their blockers.
 
     Every Source is checked first (quietly: only a dropped Source's check lines are
     shown); a Source with blockers is dropped, the others install one after another,
     and a failure does not stop the rest. The end summary has one line per Source:
-    `READY`, `FAILED reason=` or `DROPPED blockers=`. The exit code is 0 only when
-    every Source is ready, else the first failure's code.
+    `READY`, `RESTART_PENDING`, `FAILED reason=` or `DROPPED blockers=`. The exit
+    code is 0 only when every Source is ready or waits for a restart, else the
+    first failure's code.
     """
     config = load_config(reporter)
     if config is None:
@@ -189,7 +292,9 @@ def setup_workflow(
     disk = _share_disk(checked, check=check)
     if check:
         return _report_check(checked, disk, reporter)
-    outcomes: list[_Outcome] = []
+    run = _Run(config, comfy, reporter, timeout, yes, verify_existing, model_urls, stdin)
+    outcomes: list[_Outcome | None] = []
+    pending: list[_Pending] = []
     installed = 0
     for source in checked:
         if source.opened is None or source.blockers:
@@ -199,33 +304,35 @@ def setup_workflow(
             if item.code == "SOURCE":
                 reporter.item(item.code, item.subject, **item.fields)
         if installed:
-            # An earlier Source may have installed Node packs and restarted ComfyUI.
+            # An earlier Source may have downloaded models ComfyUI now lists.
             fresh = node_definitions(comfy, reporter)
             if fresh is None:
                 outcomes.append(_failed(source.opened, ExitCode.COMFY_DOWN))
                 continue
             node_defs = fresh
         installed += 1
-        code = install_source(
+        code, waiting = install_node_packs(
             source.opened,
             config=config,
             comfy=comfy,
             node_defs=node_defs,
             reporter=reporter,
-            timeout=timeout,
-            yes=yes,
-            verify_existing=verify_existing,
-            model_urls=model_urls,
             stdin=stdin,
-            force=force,
         )
-        if code == ExitCode.OK:
-            folder = source.opened.folder.path.as_posix()
-            outcomes.append(_Outcome("READY", source.opened.workflow_id, {"dir": folder}, code))
-        else:
+        if code != ExitCode.OK:
             outcomes.append(_failed(source.opened, code))
+            continue
+        if waiting:
+            # Steps 3-7 need ComfyUI's definitions of the new classes: after the restart.
+            pending.append(_Pending(len(outcomes), source.opened, waiting))
+            outcomes.append(None)
+            continue
+        outcomes.append(run.finish(source.opened, node_defs))
+    if pending:
+        run.after_restart(pending, outcomes, consent=restart, force=force)
     first = ExitCode.OK
     for outcome in outcomes:
+        assert outcome is not None
         reporter.item(outcome.code, outcome.subject, **outcome.fields)
         first = first or outcome.exit_code
     return first
@@ -460,7 +567,35 @@ def check_source(
     return first or prepared.code
 
 
-def install_source(
+def install_node_packs(
+    opened: OpenedSource,
+    *,
+    config: Config,
+    comfy: ComfyClient,
+    node_defs: dict[str, Any],
+    reporter: Reporter,
+    stdin: TextIO | None = None,
+) -> tuple[ExitCode, list[str]]:
+    """Step 2: install the Node packs of the classes ComfyUI does not know.
+
+    Returns the code and those classes: ComfyUI loads them only after a restart,
+    which the caller does once for every Source (`--restart`).
+    """
+    missing = sorted(opened.source.node_classes - set(node_defs))
+    if not missing:
+        return ExitCode.OK, []
+    for cls in missing:
+        reporter.item("MISSING_NODE", cls, workflow=opened.workflow_id)
+    packs = packs_for(config, opened.workflow_id, missing, opened.manifest, reporter)
+    install_packs(config, comfy, packs, reporter, stdin)
+    if packs.entries:
+        # Recorded before stopping, so `cg approve` finds the pinned commit.
+        opened.folder.path.mkdir(parents=True, exist_ok=True)
+        opened.manifest.save(opened.folder.path / MANIFEST_FILE)
+    return packs.code, missing
+
+
+def finish_source(
     opened: OpenedSource,
     *,
     config: Config,
@@ -472,33 +607,17 @@ def install_source(
     verify_existing: bool = False,
     model_urls: Mapping[str, str] | None = None,
     stdin: TextIO | None = None,
-    force: bool = False,
 ) -> ExitCode:
-    """The install phase: steps 2-7, stopping at the first blocker."""
+    """Steps 3-7 of the install phase, stopping at the first blocker.
+
+    `node_defs` must know every class of the Source (after step 2's restart).
+    """
     source, workflow_id, folder, manifest = (
         opened.source,
         opened.workflow_id,
         opened.folder,
         opened.manifest,
     )
-
-    # 2. Node classes: their packs, Approval, install, restart
-    missing = sorted(source.node_classes - set(node_defs))
-    if missing:
-        for cls in missing:
-            reporter.item("MISSING_NODE", cls, workflow=workflow_id)
-        packs = packs_for(config, workflow_id, missing, manifest, reporter)
-        install_packs(config, comfy, packs, reporter, stdin)
-        if packs.entries:
-            # Recorded before stopping, so `cg approve` finds the pinned commit.
-            folder.path.mkdir(parents=True, exist_ok=True)
-            manifest.save(folder.path / MANIFEST_FILE)
-        if packs.code != ExitCode.OK:
-            return packs.code
-        code, reloaded = reload_nodes(config, comfy, missing, reporter, force=force)
-        if reloaded is None or code != ExitCode.OK:
-            return code
-        node_defs = reloaded
 
     # 3. API format
     try:
@@ -636,8 +755,13 @@ def setup_from_manifest(
     verify_existing: bool = False,
     stdin: TextIO | None = None,
     force: bool = False,
+    restart: bool = False,
 ) -> ExitCode:
-    """Recreate the Node packs and models of one or every Workflow from its Manifest."""
+    """Recreate the Node packs and models of one or every Workflow from its Manifest.
+
+    ComfyUI restarts once for the new Node packs only with `restart` (`--restart`);
+    otherwise, or when `cg` cannot restart it, `RESTART_NEEDED` closes the output.
+    """
     config = load_config(reporter)
     if config is None:
         return ExitCode.ERROR
@@ -651,11 +775,19 @@ def setup_from_manifest(
         if not folders:
             reporter.item("UNKNOWN_WORKFLOW", workflow)
             return ExitCode.ERROR
-    code, node_defs = _recreate_node_packs(
-        config, comfy, folders, node_defs, reporter, stdin=stdin, force=force
-    )
+    code, waiting = _recreate_node_packs(config, comfy, folders, node_defs, reporter, stdin=stdin)
     if code != ExitCode.OK:
         return code
+    method = "cg"
+    if waiting and restart:
+        classes = sorted({cls for found in waiting.values() for cls in found})
+        reloaded, fresh = reload_nodes(config, comfy, classes, reporter, force=force)
+        if reloaded == MANUAL:
+            method = MANUAL
+        elif reloaded != ExitCode.OK or fresh is None:
+            return reloaded
+        else:
+            node_defs, waiting = fresh, {}
     worst = ExitCode.OK
     for folder in folders:
         try:
@@ -696,6 +828,10 @@ def setup_from_manifest(
             worst = worst or prepared.code
             continue
         reporter.item("RECREATED", folder.id, models=str(len(requirements)))
+    if waiting:
+        fix = "restart ComfyUI yourself" if method == MANUAL else "cg restart"
+        workflows = ",".join(waiting)
+        reporter.item("RESTART_NEEDED", comfy.url, workflows=workflows, method=method, fix=fix)
     return worst
 
 
@@ -707,14 +843,12 @@ def _recreate_node_packs(
     reporter: Reporter,
     *,
     stdin: TextIO | None,
-    force: bool,
-) -> tuple[ExitCode, dict[str, Any]]:
+) -> tuple[ExitCode, dict[str, list[str]]]:
     """Install the Manifests' Node packs ComfyUI lacks (Approvals that still match are reused).
 
-    ComfyUI restarts once, after every Workflow's packs are in place.
+    Returns the code and, per Workflow, the classes ComfyUI loads only after a restart.
     """
-    needed: set[str] = set()
-    restart = False
+    waiting: dict[str, list[str]] = {}
     worst = ExitCode.OK
     for folder in folders:
         path = folder.path / MANIFEST_FILE
@@ -730,13 +864,10 @@ def _recreate_node_packs(
         packs = packs_for(config, folder.id, missing, manifest, reporter)
         install_packs(config, comfy, packs, reporter, stdin)
         manifest.save(path)
-        restart = restart or packs.restart
-        needed.update(missing)
+        if packs.restart:
+            waiting[folder.id] = missing
         worst = worst or packs.code
-    if worst != ExitCode.OK or not restart:
-        return worst, node_defs
-    code, reloaded = reload_nodes(config, comfy, sorted(needed), reporter, force=force)
-    return code, reloaded if reloaded is not None else node_defs
+    return worst, waiting
 
 
 def _copy_fixtures(fixtures: tuple[Path, ...], dest: Path, reporter: Reporter) -> None:
