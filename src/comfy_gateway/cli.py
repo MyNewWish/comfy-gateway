@@ -135,8 +135,8 @@ def _build_parser() -> argparse.ArgumentParser:
     setup.add_argument(
         "--check",
         action="store_true",
-        help="only report every blocker (secrets, Approvals, unresolved models, downloads "
-        "to confirm); download, install and write nothing",
+        help="only report every blocker of every Source (secrets, Approvals, unresolved "
+        "models, disk space, downloads to confirm); download, install and write nothing",
     )
     setup.add_argument(
         "--from-manifest",
@@ -350,8 +350,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error("setup needs a source (or --from-manifest)")
         if args.name is not None and len(args.sources) > 1:
             parser.error("--name only applies to a single Source")
-        if args.check and len(args.sources) > 1:
-            parser.error("--check takes a single Source for now")
         model_urls: dict[str, str] = {}
         for choice in args.model:
             filename, sep, url = str(choice).partition("=")
