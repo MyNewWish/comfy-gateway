@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from comfy_gateway import __version__
+from comfy_gateway.custom_workflows import list_custom
 from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
 from comfy_gateway.models_cmd import list_models
@@ -257,16 +258,18 @@ def _build_parser() -> argparse.ArgumentParser:
     templates = commands.add_parser(
         "templates",
         parents=[common],
-        help="list the Predefined Templates by Task (set one up with `cg setup template:<name>`)",
+        help="list the Predefined Templates and installed Custom Workflows by Task",
         description="List the Predefined Templates: one TEMPLATE line each in the predefined "
         "section, with the Tasks it serves, its label within each Task (fast, balanced, "
         "best_quality), when to pick it, its version, kind, the Source to pass to `cg setup`, "
-        "title and description.",
+        "title and description. Then the custom section: the Project's installed Custom "
+        "Workflows with the Tasks in their Mapping (no label), and a bring-your-own entry for "
+        "a workflow file or URL. Works with ComfyUI down.",
     )
     templates.add_argument(
         "--task",
         choices=TASKS,
-        help="list only the Templates serving this Task",
+        help="list only the Templates and Custom Workflows serving this Task",
     )
 
     gc = commands.add_parser(
@@ -390,6 +393,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 title=template.title,
                 description=template.description,
             )
+        list_custom(args.task, reporter)
         return reporter.finish(ExitCode.OK)
     if args.command == "gc":
         return reporter.finish(

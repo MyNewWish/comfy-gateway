@@ -8,6 +8,8 @@ from typing import Any, cast
 PARAM_TYPES = ("string", "int", "number", "bool", "image", "mask", "video", "audio")
 MEDIA_TYPES = ("image", "mask", "video", "audio")
 OUTPUT_TYPES = ("image", "video", "audio", "text", "3d")
+TASKS = ("text2image", "image2image", "text2video", "image2video", "text2audio", "reference2audio")
+"""The fixed Tasks a Workflow can serve, separate from its `kind` (the output type)."""
 RANDOM = "random"
 """A `default` that asks for a fresh random value per Job (seeds)."""
 
@@ -159,7 +161,11 @@ class Output:
 
 @dataclass
 class Mapping:
-    """A Workflow's public interface: kind, Params, named outputs, prompt guide, test overrides."""
+    """A Workflow's public interface: kind, Params, named outputs, prompt guide, test overrides.
+
+    `tasks` are the Tasks a Custom Workflow serves (guessed at setup, the user may
+    correct them); Predefined Templates name theirs in `template.json` instead.
+    """
 
     id: str
     kind: str
@@ -167,11 +173,13 @@ class Mapping:
     outputs: list[Output] = field(default_factory=list[Output])
     prompt_guide: str = ""
     test_overrides: dict[str, Any] = field(default_factory=dict[str, Any])
+    tasks: list[str] = field(default_factory=list[str])
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "kind": self.kind,
+        out: dict[str, Any] = {"id": self.id, "kind": self.kind}
+        if self.tasks:
+            out["tasks"] = list(self.tasks)
+        return out | {
             "params": {name: p.to_dict() for name, p in self.params.items()},
             "outputs": [o.to_dict() for o in self.outputs],
             "prompt_guide": self.prompt_guide,
@@ -189,6 +197,9 @@ class Mapping:
         if not isinstance(outputs, list):
             raise MappingError("outputs must be a list")
         test = _obj(obj.get("test", {}), "test")
+        tasks: Any = obj.get("tasks", [])
+        if not isinstance(tasks, list) or not all(task in TASKS for task in cast(list[Any], tasks)):
+            raise MappingError(f"tasks must be a list of: {', '.join(TASKS)}")
         return cls(
             id=ident,
             kind=kind,
@@ -196,6 +207,7 @@ class Mapping:
             outputs=[Output.from_dict(o) for o in cast(list[Any], outputs)],
             prompt_guide=_str(obj.get("prompt_guide")) or "",
             test_overrides=dict(_obj(test.get("overrides", {}), "test.overrides")),
+            tasks=[str(task) for task in cast(list[Any], tasks)],
         )
 
 

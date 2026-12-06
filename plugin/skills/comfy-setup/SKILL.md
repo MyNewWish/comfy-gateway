@@ -29,7 +29,7 @@ Ask the user for the folder and, optionally, a Data folder for big media: `cg in
 
 ## 3. Add a Workflow
 
-`cg setup <source>`, with `--name <id>` to choose the Workflow id. A Source is a workflow file (UI or API export), a URL (JSON, GitHub or Hugging Face file, PNG/WebP with an embedded workflow) or `template:<name>`: a curated Template or one of ComfyUI's official templates. When the user has no workflow in mind, run `cg templates` (or filter by Task, e.g. `cg templates --task text2video`; the Tasks are `text2image`, `image2image`, `text2video`, `image2video`, `text2audio`, `reference2audio`) and offer its `TEMPLATE <name> tasks= label= pick_if= title=` lines; set one up with its `source=`.
+`cg setup <source>`, with `--name <id>` to choose the Workflow id. A Source is a workflow file (UI or API export), a URL (JSON, GitHub or Hugging Face file, PNG/WebP with an embedded workflow) or `template:<name>`: a curated Template or one of ComfyUI's official templates. When the user has no workflow in mind, run `cg templates` (or filter by Task, e.g. `cg templates --task text2video`; the Tasks are `text2image`, `image2image`, `text2video`, `image2video`, `text2audio`, `reference2audio`) and offer its `TEMPLATE <name> tasks= label= pick_if= title=` lines (`section=predefined`), plus the user's installed Custom Workflows and a `bring-your-own` entry (`section=custom`, no label); set one up with its `source=`.
 
 Re-run the same `cg setup` command after each fix: kept downloads, installs and Approvals are reused. Branch on the exit code:
 
@@ -90,7 +90,7 @@ An Approval is pinned to that commit or SHA-256; a changed pin asks again.
 
 ## Mapping
 
-The Mapping is `workflows/<id>/mapping.json`, small enough to read whole. Each Param has `type`, `binds` (`"<node>.<field>"` plus the node title), optional `default`, `min`, `max`, `multiple_of`, `enum`, and `from` plus `transform` steps (`mul`, `round_to`, `clamp`, `from_size`, `enum_map`). The file also holds `outputs`, `prompt_guide` and `test.overrides`.
+The Mapping is `workflows/<id>/mapping.json`, small enough to read whole. Each Param has `type`, `binds` (`"<node>.<field>"` plus the node title), optional `default`, `min`, `max`, `multiple_of`, `enum`, and `from` plus `transform` steps (`mul`, `round_to`, `clamp`, `from_size`, `enum_map`). The file also holds `outputs`, `prompt_guide`, `test.overrides` and, for a Custom Workflow, `tasks` (guessed at setup from its inputs and outputs; correct it here and re-running setup keeps it).
 
 1. Make the user's change and set `"edited": true` on every Param you change, so re-running setup keeps it (on a re-run, setup reports kept Params whose Binds no longer fit the graph).
 2. `cg validate <id>`: exit 0 `OK <id>`; exit 6 lists problems naming the Param and Bind, then `INVALID <id>`. Only now read `workflows/<id>/workflow.json`, and only the node a problem names.

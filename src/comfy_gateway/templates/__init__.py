@@ -17,10 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-TEMPLATES_DIR = Path(__file__).parent
+from comfy_gateway.mapping.schema import TASKS as TASKS
 
-TASKS = ("text2image", "image2image", "text2video", "image2video", "text2audio", "reference2audio")
-"""The fixed Tasks a Template can serve, separate from its Mapping's `kind` (the output type)."""
+TEMPLATES_DIR = Path(__file__).parent
 
 
 @dataclass(frozen=True)

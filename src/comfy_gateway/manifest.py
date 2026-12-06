@@ -74,6 +74,13 @@ class Manifest:
             self.data["node_packs"] = value
         return [cast(dict[str, Any], p) for p in cast(list[Any], value) if isinstance(p, dict)]
 
+    @property
+    def source_spec(self) -> str:
+        """The Source the Workflow was set up from (`template:<name>`, a file, a URL), or ""."""
+        source: Any = self.data.get("source")
+        spec = cast(dict[str, Any], source).get("spec") if isinstance(source, dict) else None
+        return spec if isinstance(spec, str) else ""
+
     def set_source(self, spec: str) -> None:
         self.data["source"] = {"spec": spec}
 

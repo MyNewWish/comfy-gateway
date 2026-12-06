@@ -56,6 +56,11 @@ def lines(out: str, code: str) -> list[str]:
     return [line for line in out.splitlines() if line.startswith(f"{code} ")]
 
 
+def predefined(out: str) -> list[str]:
+    """The `TEMPLATE` lines of the predefined section."""
+    return [line for line in lines(out, "TEMPLATE") if " section=predefined" in line]
+
+
 def test_cg_templates_lists_the_six_curated_templates_with_their_kind(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -63,7 +68,7 @@ def test_cg_templates_lists_the_six_curated_templates_with_their_kind(
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
-    listed = {line.split()[1]: line for line in lines(out, "TEMPLATE")}
+    listed = {line.split()[1]: line for line in predefined(out)}
     assert set(listed) == set(CURATED)
     for name, kind in CURATED.items():
         assert f"kind={kind}" in listed[name]
@@ -93,7 +98,7 @@ def test_cg_templates_lists_each_predefined_template_with_its_task_label_and_pic
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
-    listed = {line.split()[1]: fields(line) for line in lines(out, "TEMPLATE")}
+    listed = {line.split()[1]: fields(line) for line in predefined(out)}
     assert set(listed) == set(TASKS_AND_LABELS)
     for name, (task, label) in TASKS_AND_LABELS.items():
         row = listed[name]
@@ -111,20 +116,20 @@ def test_cg_templates_task_lists_only_the_templates_serving_that_task(
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
-    assert {line.split()[1] for line in lines(out, "TEMPLATE")} == {
+    assert {line.split()[1] for line in predefined(out)} == {
         "z-image-turbo",
         "flux2-klein-txt2img",
     }
 
 
-def test_cg_templates_task_with_no_template_lists_nothing(
+def test_cg_templates_task_with_no_predefined_template_lists_none(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     code = main(["templates", "--task", "reference2audio"])
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
-    assert lines(out, "TEMPLATE") == []
+    assert predefined(out) == []
 
 
 def test_cg_templates_unknown_task_is_an_error(capsys: pytest.CaptureFixture[str]) -> None:
