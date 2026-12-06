@@ -17,8 +17,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from comfy_gateway.mapping.schema import TASKS as TASKS
-
 TEMPLATES_DIR = Path(__file__).parent
 TEMPLATE_PREFIX = "template:"
 """A Source naming a Template, `template:<name>`: a Predefined Template when one has that

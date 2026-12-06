@@ -13,12 +13,12 @@ from comfy_gateway import __version__
 from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
 from comfy_gateway.levels import LEVELS
+from comfy_gateway.mapping.schema import TASKS
 from comfy_gateway.models_cmd import list_models
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.restart import RESTART_TIMEOUT, restart_command
 from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
-from comfy_gateway.templates import TASKS
 from comfy_gateway.templates_cmd import list_templates
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.trust_cmd import approve, inspect_nodes
