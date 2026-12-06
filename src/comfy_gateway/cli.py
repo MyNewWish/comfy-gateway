@@ -17,8 +17,8 @@ from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.restart import RESTART_TIMEOUT, restart_command
 from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
-from comfy_gateway.sources.read import TEMPLATE_PREFIX
-from comfy_gateway.templates import TASKS, curated
+from comfy_gateway.templates import TASKS
+from comfy_gateway.templates_cmd import list_templates
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.trust_cmd import approve, inspect_nodes
 from comfy_gateway.validate_cmd import validate_workflows
@@ -267,12 +267,20 @@ def _build_parser() -> argparse.ArgumentParser:
         description="List the Predefined Templates: one TEMPLATE line each in the predefined "
         "section, with the Tasks it serves, its label within each Task (fast, balanced, "
         "best_quality), when to pick it, its version, kind, the Source to pass to `cg setup`, "
-        "title and description.",
+        "title and description, plus its install state (installed, partial with the bytes "
+        "left, not_installed), download size, VRAM need and rating for this machine's GPU "
+        "and requirements. Templates rated insufficient for the VRAM are hidden unless --all. "
+        "Works with ComfyUI down.",
     )
     templates.add_argument(
         "--task",
         choices=TASKS,
         help="list only the Templates serving this Task",
+    )
+    templates.add_argument(
+        "--all",
+        action="store_true",
+        help="also list the Templates rated insufficient for this machine's VRAM",
     )
 
     gc = commands.add_parser(
@@ -381,23 +389,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         return reporter.finish(mcp_stdio(args.project, reporter=reporter))
     if args.command == "templates":
-        for template in curated():
-            if args.task is not None and args.task not in template.tasks:
-                continue
-            reporter.item(
-                "TEMPLATE",
-                template.name,
-                section="predefined",
-                tasks=",".join(template.tasks),
-                label=template.label,
-                pick_if=template.pick_if,
-                version=template.version,
-                kind=template.kind,
-                source=f"{TEMPLATE_PREFIX}{template.name}",
-                title=template.title,
-                description=template.description,
-            )
-        return reporter.finish(ExitCode.OK)
+        return reporter.finish(list_templates(args.task, show_all=args.all, reporter=reporter))
     if args.command == "gc":
         return reporter.finish(
             collect_garbage(args.older_than, dry_run=args.dry_run, reporter=reporter)

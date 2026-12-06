@@ -29,7 +29,7 @@ Ask the user for the folder and, optionally, a Data folder for big media: `cg in
 
 ## 3. Add a Workflow
 
-`cg setup <source>`, with `--name <id>` to choose the Workflow id. A Source is a workflow file (UI or API export), a URL (JSON, GitHub or Hugging Face file, PNG/WebP with an embedded workflow) or `template:<name>`: a curated Template or one of ComfyUI's official templates. When the user has no workflow in mind, run `cg templates` (or filter by Task, e.g. `cg templates --task text2video`; the Tasks are `text2image`, `image2image`, `text2video`, `image2video`, `text2audio`, `reference2audio`) and offer its `TEMPLATE <name> tasks= label= pick_if= title=` lines; set one up with its `source=`.
+`cg setup <source>`, with `--name <id>` to choose the Workflow id. A Source is a workflow file (UI or API export), a URL (JSON, GitHub or Hugging Face file, PNG/WebP with an embedded workflow) or `template:<name>`: a curated Template or one of ComfyUI's official templates. When the user has no workflow in mind, run `cg templates` (or filter by Task, e.g. `cg templates --task text2video`; the Tasks are `text2image`, `image2image`, `text2video`, `image2video`, `text2audio`, `reference2audio`) and offer its `TEMPLATE <name> tasks= label= pick_if= title=` lines with their `state=` (`installed`, `partial remaining=<bytes>`, `not_installed`, `unknown`), download `size=` (bytes), `need_gb=` and `rating=` (`tight` means slower, it offloads) and `requires=` (`HF_TOKEN` plus the `licence=` page to accept); set one up with its `source=`. Templates too big for this GPU are hidden; `cg templates --all` shows them. ComfyUI may be down.
 
 Re-run the same `cg setup` command after each fix: kept downloads, installs and Approvals are reused. Branch on the exit code:
 
