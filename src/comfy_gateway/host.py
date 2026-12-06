@@ -166,6 +166,14 @@ def launch(launcher: str, python: Path | None, console_log: Path) -> subprocess.
             raise LaunchError(f"cannot run {launcher}: {error}") from error
 
 
+def disk_free(folder: Path) -> int:
+    """Free bytes on the drive holding `folder` (0 when it cannot be read)."""
+    try:
+        return shutil.disk_usage(folder).free
+    except OSError:
+        return 0
+
+
 def listening_pids(port: int) -> list[int]:
     """Processes listening on this machine's TCP `port` (ComfyUI, to stop it)."""
     if sys.platform == "win32":

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from comfy_gateway import net
+from comfy_gateway import host, net
 from comfy_gateway.fetcher import download
 from comfy_gateway.host import Gpu, unpack_archive
 from comfy_gateway.output import gib
@@ -83,9 +83,11 @@ def plan(api_url: str, gpu: Gpu | None, candidates: list[Path], dest: Path | Non
         raise PortableError(f"the release lists no SHA-256 for {build.name}; nothing to verify")
     needed = build.size * (1 + UNPACKED_RATIO)
     if dest is not None:
-        folder, free = dest, _free(dest)
+        folder, free = dest, host.disk_free(dest)
     else:
-        roomy = sorted(((_free(c), c) for c in candidates if c.is_dir()), key=lambda f: -f[0])
+        roomy = sorted(
+            ((host.disk_free(c), c) for c in candidates if c.is_dir()), key=lambda f: -f[0]
+        )
         if not roomy:
             raise PortableError("no drive to install to; pass --dest")
         free, folder = roomy[0]
@@ -167,13 +169,6 @@ def install(offer: Offer) -> Path:
 def gb(size: int) -> str:
     """A size in GiB (two decimals), for output."""
     return gib(size, 2)
-
-
-def _free(folder: Path) -> int:
-    try:
-        return shutil.disk_usage(folder).free
-    except OSError:
-        return 0
 
 
 def _version(text: str) -> tuple[int, int] | None:

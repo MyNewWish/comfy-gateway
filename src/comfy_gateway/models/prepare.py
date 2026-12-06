@@ -578,7 +578,7 @@ def _free_space(folders: ModelFolders, missing: list[_Missing]) -> int | None:
         probe = target.parent
         while not probe.exists() and probe != probe.parent:
             probe = probe.parent
-        return shutil.disk_usage(probe).free
+        return host.disk_free(probe)
     return None
 
 

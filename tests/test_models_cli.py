@@ -15,7 +15,7 @@ import pytest
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
 from fakes.internet import FakeInternet
-from fakes.plugin import FakeComfy, FakeNvidiaSmi
+from fakes.plugin import FakeComfy, FakeDisk, FakeNvidiaSmi
 
 FIXTURES = Path(__file__).parent / "fixtures" / "workflows"
 CHECKPOINT = "v1-5-pruned-emaonly.safetensors"
@@ -101,6 +101,41 @@ def catalog_checkpoint(project: Path, net: FakeInternet, **options: Any) -> Any:
         },
     )
     return file
+
+
+def test_models_bigger_than_the_free_disk_stop_setup_before_any_download(
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    fake_disk: FakeDisk,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    file = catalog_checkpoint(project, fake_internet)
+    fake_disk.free = file.size - 1
+
+    code = main(["setup", str(FIXTURES / "txt2img.json"), "--yes"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.ERROR, out
+    assert lines(out, "NO_SPACE") == [f"NO_SPACE txt2img need={file.size} free={file.size - 1}"]
+    assert not lines(out, "CONFIRM")
+    assert not fake_internet.cdn_requests
+    assert not (fake_comfy.root / "models" / "checkpoints" / CHECKPOINT).exists()
+
+
+def test_tests_see_a_roomy_disk_whatever_this_machine_has_free(
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    fake_disk: FakeDisk,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    file = catalog_checkpoint(project, fake_internet)
+
+    main(["setup", str(FIXTURES / "txt2img.json")])
+
+    out = capsys.readouterr().out
+    assert lines(out, "PLAN") == [f"PLAN txt2img models=1 bytes={file.size} free={fake_disk.free}"]
 
 
 def test_missing_models_are_planned_and_wait_for_confirmation(

@@ -21,7 +21,7 @@ import pytest
 
 from comfy_gateway.config import Config
 from fakes.internet import FakeInternet
-from fakes.plugin import FakeComfy, FakeNvidiaSmi
+from fakes.plugin import FakeComfy, FakeNvidiaSmi, InternetBlocked
 
 WORKFLOW: dict[str, Any] = {
     "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd15.safetensors"}},
@@ -405,3 +405,19 @@ def test_project_dir_points_config_at_the_fakes(
     assert config.comfy_url == fake_comfy.url
     assert config.comfy_launcher == str(fake_comfy.launcher)
     assert config.discovery_roots == (project_dir.parent / "discovery",)
+
+
+class TestNoInternet:
+    def test_a_test_cannot_reach_a_host_outside_this_machine(self) -> None:
+        # 203.0.113.0/24 is reserved for documentation: the guard must refuse it before any packet.
+        with pytest.raises(urllib.error.URLError) as caught:
+            urllib.request.urlopen("http://203.0.113.7/model.safetensors", timeout=5)
+        assert isinstance(caught.value.reason, InternetBlocked)
+
+    def test_the_fakes_on_this_machine_stay_reachable(self, fake_internet: FakeInternet) -> None:
+        try:
+            with urllib.request.urlopen(fake_internet.url, timeout=5) as response:
+                status = response.status
+        except urllib.error.HTTPError as answered:  # any HTTP answer means it was reached
+            status = answered.code
+        assert status < 500

@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import json
 import os
 import shutil
@@ -28,7 +29,7 @@ import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -217,6 +218,71 @@ def real_comfyui_is_invisible(
 
     for module in (comfy_client, doctor, restart, gateway):
         monkeypatch.setattr(module, "health", health)
+
+
+@dataclass
+class FakeDisk:
+    """The free space every drive reports; lower `free` to test the NO_SPACE path."""
+
+    free: int = 1 << 40
+
+
+@pytest.fixture(autouse=True)
+def fake_disk(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> FakeDisk:
+    """Every test but the GPU suite sees a roomy disk, whatever this machine has free.
+
+    Model plans compare download sizes (tens of GB for the curated Templates) with
+    free space, so a real disk would make results depend on the machine.
+    """
+    disk = FakeDisk()
+    if request.node.get_closest_marker("gpu") is None:
+        from comfy_gateway import host
+
+        monkeypatch.setattr(host, "disk_free", lambda folder: disk.free)
+    return disk
+
+
+class InternetBlocked(OSError):
+    """A test tried to reach a host that is not this machine."""
+
+
+def _is_loopback(address: object) -> bool:
+    if not isinstance(address, tuple) or not address:
+        return True  # a Unix socket path
+    host = str(cast("tuple[object, ...]", address)[0])
+    if host == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return ip.is_loopback or (mapped is not None and mapped.is_loopback)
+
+
+@pytest.fixture(autouse=True)
+def no_internet(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the GPU suite may leave this machine: nothing else downloads for real.
+
+    Every outside service has a fake on 127.0.0.1, so a connection anywhere else
+    is a test that would download real (often huge) files.
+    """
+    if request.node.get_closest_marker("gpu") is not None:
+        return
+    connect, connect_ex = socket.socket.connect, socket.socket.connect_ex
+
+    def guarded_connect(self: socket.socket, address: Any) -> None:
+        if not _is_loopback(address):
+            raise InternetBlocked(f"tests must not reach {address!r}; use a fake")
+        connect(self, address)
+
+    def guarded_connect_ex(self: socket.socket, address: Any) -> int:
+        if not _is_loopback(address):
+            raise InternetBlocked(f"tests must not reach {address!r}; use a fake")
+        return connect_ex(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
 
 
 @pytest.fixture
