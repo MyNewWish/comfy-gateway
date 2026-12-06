@@ -1,4 +1,5 @@
-"""`cg templates [--task <task>] [--all]`: the inventory of Predefined Templates.
+"""`cg templates [--task <task>] [--all]`: the inventory of Predefined Templates,
+then the custom section (see `custom_workflows.list_custom`).
 
 One line per Template in the predefined section::
 
@@ -28,6 +29,7 @@ from typing import Any, cast
 from comfy_gateway import host
 from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.config import Config, ConfigError
+from comfy_gateway.custom_workflows import list_custom
 from comfy_gateway.manifest import Manifest
 from comfy_gateway.models.catalog import Catalog, CatalogError
 from comfy_gateway.models.prepare import ModelFolders
@@ -116,6 +118,7 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
         if licences:
             fields["licence"] = ",".join(licences)
         reporter.item("TEMPLATE", template.name, **fields)
+    list_custom(task, reporter)
     return ExitCode.OK
 
 

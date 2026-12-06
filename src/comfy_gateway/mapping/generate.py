@@ -6,7 +6,8 @@
   `batch_size`, and `duration` for audio latents;
 - samplers, noise and scheduler nodes give `seed` (default `random`) and `steps`;
 - loaders give `image`/`mask`/`audio`/`video` (`image_1`, `image_2`, ... when several);
-- save nodes give named outputs (preview nodes only when nothing is saved).
+- save nodes give named outputs (preview nodes only when nothing is saved);
+- the Tasks are guessed from the media inputs and outputs (`guess_tasks`).
 
 Nodes that share a role share one Param with several Binds. Limits come from the
 node definitions when given.
@@ -26,7 +27,7 @@ from comfy_gateway.mapping.nodedefs import (
     node_title,
     nodes,
 )
-from comfy_gateway.mapping.schema import RANDOM, Bind, Mapping, Output, Param
+from comfy_gateway.mapping.schema import MEDIA_TYPES, RANDOM, Bind, Mapping, Output, Param
 
 TEXT_FIELDS = ("text", "prompt", "tags", "clip_l", "t5xxl")
 LOADERS: dict[str, tuple[str, str]] = {
@@ -141,7 +142,33 @@ def generate(workflow_id: str, graph: Graph, node_defs: NodeDefs | None = None) 
         params=builder.params,
         outputs=outputs,
         test_overrides=_test_overrides(builder.params),
+        tasks=guess_tasks(builder.params, outputs),
     )
+
+
+def guess_tasks(params: dict[str, Param], outputs: list[Output]) -> list[str]:
+    """The Tasks a Workflow serves, from its media Params and named outputs.
+
+    Video or image output: from an image input (image2video, image2image) or from
+    no media input (text2video, text2image). Audio output: from an audio input
+    (reference2audio) or from none (text2audio). Other shapes get no Task.
+    """
+    inputs = {p.type for p in params.values() if p.type in MEDIA_TYPES}
+    made = {o.type for o in outputs}
+    rules = [
+        ("video", "image", "image2video", "text2video"),
+        ("image", "image", "image2image", "text2image"),
+        ("audio", "audio", "reference2audio", "text2audio"),
+    ]
+    tasks: list[str] = []
+    for output, reference, with_input, from_text in rules:
+        if output not in made:
+            continue
+        if not inputs:
+            tasks.append(from_text)
+        elif inputs == {reference} or (reference == "image" and inputs == {"image", "mask"}):
+            tasks.append(with_input)
+    return tasks
 
 
 def _negative_sources(graph: Graph) -> set[str]:
