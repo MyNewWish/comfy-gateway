@@ -21,7 +21,11 @@ user to restart ComfyUI themselves.
 
 from __future__ import annotations
 
+import contextlib
+import select
+import socket
 import time
+from collections.abc import Generator
 from typing import Final, Literal
 from urllib.parse import urlsplit
 
@@ -113,7 +117,9 @@ def try_restart(
             )
             return ExitCode.COMFY_BUSY
     comfy = ComfyClient(url, timeout=10)
-    if comfy.manager_reboot() and _wait_down(url):
+    with _held_connection(url) as held:
+        rebooted = comfy.manager_reboot() and _wait_down(url, held)
+    if rebooted:
         return _wait_up(url, "manager", started, timeout, reporter)
     if not launcher:
         return MANUAL  # stopping it would leave nothing to start it again
@@ -158,9 +164,43 @@ def _launch_and_wait(
     return _wait_up(url, method, started, timeout, reporter)
 
 
-def _wait_down(url: str, timeout: float = GOING_DOWN_TIMEOUT) -> bool:
+@contextlib.contextmanager
+def _held_connection(url: str) -> Generator[socket.socket | None]:
+    """An idle connection to ComfyUI, held open so its closing shows the process went away.
+
+    ComfyUI-Manager starts the new ComfyUI before the old one exits, so the port can
+    be free for less time than one `health` probe takes (on Windows a refused connect
+    is retried for half a second): polling alone can miss the restart.
+    """
+    parts = urlsplit(url)
+    try:
+        held = socket.create_connection((parts.hostname or "127.0.0.1", parts.port or 80), 5)
+    except OSError:
+        yield None
+        return
+    with held:
+        yield held
+
+
+def _closed(held: socket.socket) -> bool:
+    """Whether the other end closed (or reset) the held connection."""
+    try:
+        readable, _, _ = select.select([held], [], [], 0)
+        if not readable:
+            return False
+        return held.recv(1, socket.MSG_PEEK) == b""
+    except OSError:
+        return True
+
+
+def _wait_down(
+    url: str, held: socket.socket | None = None, timeout: float = GOING_DOWN_TIMEOUT
+) -> bool:
+    """Whether ComfyUI went away within `timeout`: the held connection closed, or it is down."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        if held is not None and _closed(held):
+            return True
         if health(url, timeout=1.0).state == State.DOWN:
             return True
         time.sleep(POLL)
