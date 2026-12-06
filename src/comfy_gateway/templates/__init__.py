@@ -20,6 +20,9 @@ from typing import Any, cast
 from comfy_gateway.mapping.schema import TASKS as TASKS
 
 TEMPLATES_DIR = Path(__file__).parent
+TEMPLATE_PREFIX = "template:"
+"""A Source naming a Template, `template:<name>`: a curated Template when one has that
+name, else one of ComfyUI's official templates (a Custom Workflow)."""
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,11 @@ class CuratedTemplate:
 
     def _json(self, filename: str) -> dict[str, Any]:
         return cast(dict[str, Any], json.loads((self.path / filename).read_text(encoding="utf-8")))
+
+    @property
+    def spec(self) -> str:
+        """The Source spec that sets this Template up: `template:<name>`."""
+        return f"{TEMPLATE_PREFIX}{self.name}"
 
     @property
     def workflow(self) -> dict[str, Any]:
@@ -85,3 +93,9 @@ def curated() -> list[CuratedTemplate]:
 
 def find(name: str) -> CuratedTemplate | None:
     return next((t for t in curated() if t.name == name), None)
+
+
+def named_by(spec: str) -> CuratedTemplate | None:
+    """The curated Template a Source spec names, or None (a file, a URL, or one of
+    ComfyUI's official templates, all Custom Workflows)."""
+    return find(spec.removeprefix(TEMPLATE_PREFIX)) if spec.startswith(TEMPLATE_PREFIX) else None

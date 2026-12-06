@@ -23,7 +23,6 @@ from typing import Any
 from comfy_gateway import templates
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import Mapping
-from comfy_gateway.sources.read import TEMPLATE_PREFIX
 from comfy_gateway.workflows import MANIFEST_FILE, WorkflowFolder
 
 LEVELS = ("skip", "quick", "standard", "full")
@@ -93,11 +92,7 @@ def workflow_task(folder: WorkflowFolder, loaded: Mapping) -> str | None:
             spec = Manifest.load(folder.path / MANIFEST_FILE).source_spec
         except ManifestError:
             spec = ""
-        template = (
-            templates.find(spec[len(TEMPLATE_PREFIX) :])
-            if spec.startswith(TEMPLATE_PREFIX)
-            else None
-        )
+        template = templates.named_by(spec)
         tasks = template.tasks if template else []
     return tasks[0] if tasks else None
 

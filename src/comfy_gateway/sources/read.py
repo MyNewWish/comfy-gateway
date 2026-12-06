@@ -23,8 +23,8 @@ from comfy_gateway.sources.convert import (
     ui_nodes,
     ui_to_api,
 )
+from comfy_gateway.templates import TEMPLATE_PREFIX
 
-TEMPLATE_PREFIX = "template:"
 TEMPLATES_REPO = "Comfy-Org/workflow_templates"
 """Where ComfyUI's official templates live when the running ComfyUI does not ship one."""
 MAX_SOURCE_BYTES = 64 * 2**20

@@ -1,6 +1,7 @@
 """`cg setup --test skip|quick|standard|full`: the Test level of every Source set up."""
 
 import io
+import json
 from pathlib import Path
 
 import pytest
@@ -60,6 +61,18 @@ def test_a_predefined_template_is_tested_at_standard_by_default(
     assert inputs_sent(fake_comfy, "width", "height") == [(1024, 1024), (1024, 1024)]
     assert lines(out, "PASS")[0].startswith("PASS z-image-turbo level=standard dir=")
     assert out.splitlines()[-1].startswith("READY z-image-turbo dir=")
+
+
+def test_a_comfyui_official_template_is_a_custom_workflow_tested_at_quick_by_default(
+    project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_comfy.add_template("official-txt2img", json.loads((FIXTURES / "txt2img.json").read_text()))
+
+    code = main(["setup", "template:official-txt2img"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert lines(out, "PASS")[0].startswith("PASS official-txt2img level=quick dir=")
 
 
 def test_an_explicit_level_applies_to_every_source(

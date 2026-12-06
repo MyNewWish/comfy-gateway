@@ -16,7 +16,6 @@ from comfy_gateway.config import Config, ConfigError
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.output import Reporter
-from comfy_gateway.sources.read import TEMPLATE_PREFIX
 from comfy_gateway.timing import RunTimes
 from comfy_gateway.workflows import MANIFEST_FILE, WorkflowFolder, list_workflows
 
@@ -35,7 +34,7 @@ def list_custom(task: str | None, reporter: Reporter, times: RunTimes | None = N
     times = times or RunTimes(config)
     for folder in folders:
         spec = _source(folder)
-        if spec.startswith(TEMPLATE_PREFIX) and templates.find(spec[len(TEMPLATE_PREFIX) :]):
+        if templates.named_by(spec):
             continue
         try:
             loaded = folder.mapping()

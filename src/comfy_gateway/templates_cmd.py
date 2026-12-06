@@ -36,7 +36,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, cast
 
-from comfy_gateway import host
+from comfy_gateway import host, templates
 from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.config import Config, ConfigError
 from comfy_gateway.custom_workflows import list_custom
@@ -46,7 +46,6 @@ from comfy_gateway.models.prepare import ModelFolders
 from comfy_gateway.models.resolve import LOADER_FOLDERS, MODEL_EXTENSIONS
 from comfy_gateway.models.vram import min_vram_gb, vram_fit
 from comfy_gateway.output import ExitCode, Reporter
-from comfy_gateway.sources.read import TEMPLATE_PREFIX
 from comfy_gateway.templates import CuratedTemplate, curated
 from comfy_gateway.timing import NOT_MEASURED, RunTimes
 from comfy_gateway.trust import manifests
@@ -79,20 +78,10 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
     if config is not None:
         folders = ModelFolders(config, ComfyClient(config.comfy_url) if config.comfy_url else None)
         for item in manifests(config):
-            source: Any = item.manifest.data.get("source")
-            spec = (
-                as_str(cast(dict[str, Any], source).get("spec"))
-                if isinstance(source, dict)
-                else None
-            )
-            if (
-                spec
-                and spec.startswith(TEMPLATE_PREFIX)
-                and (item.path.parent / MAPPING_FILE).is_file()
-            ):
+            template = templates.named_by(item.manifest.source_spec)
+            if template is not None and (item.path.parent / MAPPING_FILE).is_file():
                 installed.setdefault(
-                    spec[len(TEMPLATE_PREFIX) :],
-                    (item.manifest, WorkflowFolder(item.path.parent)),
+                    template.name, (item.manifest, WorkflowFolder(item.path.parent))
                 )
     gpus = host.probe_gpus()
     times = RunTimes(config)
@@ -113,7 +102,7 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
             "pick_if": template.pick_if,
             "version": template.version,
             "kind": template.kind,
-            "source": f"{TEMPLATE_PREFIX}{template.name}",
+            "source": template.spec,
             "title": template.title,
             "description": template.description,
             **_state(models, manifest is not None, folders),
@@ -133,17 +122,11 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
         if licences:
             fields["licence"] = ",".join(licences)
         if manifest is not None:
-            fields.update(_update(_recorded_version(manifest), template.version))
+            fields.update(_update(manifest.source_version, template.version))
         fields["time"] = times.time(workflow) if workflow else NOT_MEASURED
         reporter.item("TEMPLATE", template.name, **fields)
     list_custom(task, reporter, times)
     return ExitCode.OK
-
-
-def _recorded_version(manifest: Manifest) -> str | None:
-    """The Template `version` a Workflow was set up from (none before versions were recorded)."""
-    source: Any = manifest.data.get("source")
-    return as_str(cast(dict[str, Any], source).get("version")) if isinstance(source, dict) else None
 
 
 def _update(installed: str | None, shipped: str) -> dict[str, str]:

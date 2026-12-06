@@ -69,7 +69,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from comfy_gateway import mapping
+from comfy_gateway import mapping, templates
 from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.commands import load_config, node_definitions, require_comfy
 from comfy_gateway.config import Config
@@ -82,7 +82,6 @@ from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, relo
 from comfy_gateway.output import ExitCode, Item, Reporter
 from comfy_gateway.restart import MANUAL
 from comfy_gateway.sources import Source, SourceError, read
-from comfy_gateway.sources.read import TEMPLATE_PREFIX
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.workflows import (
     MANIFEST_FILE,
@@ -361,7 +360,7 @@ def default_level(spec: str) -> str:
     time feeds the comparison; `quick` for a Custom Workflow, which only needs
     to prove it runs.
     """
-    return "standard" if spec.startswith(TEMPLATE_PREFIX) else "quick"
+    return "standard" if templates.named_by(spec) else "quick"
 
 
 def _check_quietly(
