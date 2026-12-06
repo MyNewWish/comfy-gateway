@@ -124,3 +124,25 @@ def test_a_remote_comfyui_is_not_restarted(
     out = capsys.readouterr().out
     assert code == ExitCode.ERROR, out
     assert lines(out, "REMOTE")[0].startswith("REMOTE http://192.0.2.10:8188 disabled=restart")
+
+
+def test_without_a_manager_or_a_launcher_comfyui_is_left_running(
+    project: Path,
+    fake_comfy: FakeComfy,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    env = project / ".env"
+    kept = [line for line in env.read_text().splitlines() if not line.startswith("COMFY_LAUNCHER")]
+    env.write_text("\n".join(kept) + "\n")
+    monkeypatch.delenv("COMFY_LAUNCHER", raising=False)
+    fake_comfy.configure(manager=False)
+    before = fake_comfy.pid
+
+    code = main(["restart"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.ERROR, out
+    assert lines(out, "NO_LAUNCHER")
+    assert fake_comfy.is_up()
+    assert fake_comfy.pid == before

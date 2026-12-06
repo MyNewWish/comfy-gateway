@@ -71,10 +71,15 @@ An Approval is pinned to that commit or SHA-256; a changed pin asks again.
 
 ## Restart
 
-`cg setup` restarts ComfyUI itself after installing Node packs. To restart by hand: `cg restart`.
+`cg setup` never restarts ComfyUI unless given `--restart`, because a restart kills queued prompts. When it installed Node packs without `--restart`, it prints one `RESTART_NEEDED <url> workflows= method= fix=` after all installs, and those Workflows end as `RESTART_PENDING` (no Test run yet).
+
+- `method=cg`: ask "Restart ComfyUI now? Queued prompts would be lost." On yes run the `fix=` command (it re-runs setup with `--restart`; installs and downloads are reused).
+- `method=manual`: `cg` cannot restart this ComfyUI (remote, or no ComfyUI-Manager and no `COMFY_LAUNCHER`). Ask the user to restart it themselves, then run the `fix=` command.
+
+To restart by hand: `cg restart`.
 
 - exit 0: `RESTARTED <url> method=`.
-- exit 10 `BUSY`: ask; on yes `cg restart --force`.
+- exit 10 `BUSY`: ask; on yes add `--force` (`cg restart --force`, or `cg setup ... --restart --force`).
 - exit 7 `RESTART_TIMEOUT`: relay it; ComfyUI's console is in the Data folder's `logs/comfyui.log`.
 
 ## Test run

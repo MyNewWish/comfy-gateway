@@ -13,12 +13,16 @@ Policy (ported from IV Studio's restart sequence):
 
 Lines: `RESTARTED <url> method=manager|relaunch|launch seconds=`,
 `BUSY <url> running= pending= fix=` (exit 10), `RESTART_TIMEOUT <url> waited=`
-(exit 7), `REMOTE <url> disabled=restart note=` (exit 1), `NO_LAUNCHER` (exit 1).
+(exit 7), `REMOTE <url> disabled=restart note=` (exit 1), `NO_LAUNCHER` (exit 1;
+ComfyUI has no Manager and no `COMFY_LAUNCHER` is set, so it is left running).
+`try_restart` answers `MANUAL` instead of those last two, for `cg setup` to ask the
+user to restart ComfyUI themselves.
 """
 
 from __future__ import annotations
 
 import time
+from typing import Final, Literal
 from urllib.parse import urlsplit
 
 from comfy_gateway import host
@@ -34,6 +38,10 @@ GOING_DOWN_TIMEOUT = 30.0
 POLL = 0.1
 
 
+MANUAL: Final = "manual"
+"""`try_restart`'s answer when `cg` has no way to restart this ComfyUI: the user must."""
+
+
 def restart_comfy(
     config: Config,
     reporter: Reporter,
@@ -41,17 +49,46 @@ def restart_comfy(
     force: bool = False,
     timeout: float = RESTART_TIMEOUT,
 ) -> ExitCode:
+    """Restart ComfyUI; `REMOTE` or `NO_LAUNCHER` (exit 1) when `cg` cannot."""
+    outcome = try_restart(config, reporter, force=force, timeout=timeout)
+    if outcome != MANUAL:
+        return outcome
+    url = config.comfy_url or "-"
+    if config.comfy_is_remote:
+        reporter.item("REMOTE", url, disabled="restart", note=REMOTE_DISABLED)
+    else:
+        reporter.item(
+            "NO_LAUNCHER", url, detail="COMFY_LAUNCHER is not set; run `cg doctor` or start it"
+        )
+    return ExitCode.ERROR
+
+
+def try_restart(
+    config: Config,
+    reporter: Reporter,
+    *,
+    force: bool = False,
+    timeout: float = RESTART_TIMEOUT,
+) -> ExitCode | Literal["manual"]:
+    """Restart ComfyUI, or `MANUAL` (nothing printed, ComfyUI left as it was) when `cg` cannot.
+
+    `cg` cannot restart a remote ComfyUI, nor one without ComfyUI-Manager when no
+    `COMFY_LAUNCHER` is set: stopping it would leave nothing to start it again.
+    The busy check comes first, so a busy ComfyUI is reported as `BUSY` either way.
+    """
+    if config.comfy_is_remote:
+        return MANUAL
     target = require_comfy(config, reporter)
     if target is None:
         return ExitCode.COMFY_DOWN
     url = target.url
-    if config.comfy_is_remote:
-        reporter.item("REMOTE", url, disabled="restart", note=REMOTE_DISABLED)
-        return ExitCode.ERROR
     started = time.monotonic()
     state = health(url).state
+    launcher = config.comfy_launcher
     if state == State.DOWN:
-        return _launch_and_wait(config, url, "launch", started, timeout, reporter)
+        if not launcher:
+            return MANUAL
+        return _launch_and_wait(config, launcher, url, "launch", started, timeout, reporter)
     if not force:
         busy = _in_use(url, state)
         if busy is not None:
@@ -67,8 +104,10 @@ def restart_comfy(
     comfy = ComfyClient(url, timeout=10)
     if comfy.manager_reboot() and _wait_down(url):
         return _wait_up(url, "manager", started, timeout, reporter)
+    if not launcher:
+        return MANUAL  # stopping it would leave nothing to start it again
     _stop(url)
-    return _launch_and_wait(config, url, "relaunch", started, timeout, reporter)
+    return _launch_and_wait(config, launcher, url, "relaunch", started, timeout, reporter)
 
 
 def _in_use(url: str, state: State) -> tuple[int, int] | None:
@@ -92,17 +131,18 @@ def _stop(url: str) -> None:
 
 
 def _launch_and_wait(
-    config: Config, url: str, method: str, started: float, timeout: float, reporter: Reporter
+    config: Config,
+    launcher: str,
+    url: str,
+    method: str,
+    started: float,
+    timeout: float,
+    reporter: Reporter,
 ) -> ExitCode:
-    if not config.comfy_launcher:
-        reporter.item(
-            "NO_LAUNCHER", url, detail="COMFY_LAUNCHER is not set; run `cg doctor` or start it"
-        )
-        return ExitCode.ERROR
     try:
-        host.launch(config.comfy_launcher, config.comfy_python, config.logs_dir / "comfyui.log")
+        host.launch(launcher, config.comfy_python, config.logs_dir / "comfyui.log")
     except host.LaunchError as error:
-        reporter.item("LAUNCH_FAILED", config.comfy_launcher, detail=str(error))
+        reporter.item("LAUNCH_FAILED", launcher, detail=str(error))
         return ExitCode.ERROR
     return _wait_up(url, method, started, timeout, reporter)
 

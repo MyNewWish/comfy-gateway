@@ -27,7 +27,7 @@ import shutil
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, TextIO, cast
+from typing import Any, Literal, TextIO, cast
 
 from comfy_gateway import trust
 from comfy_gateway.comfy_client import ComfyClient, ComfyRejected, ComfyUnavailable
@@ -44,7 +44,7 @@ from comfy_gateway.nodes.install import (
 )
 from comfy_gateway.nodes.resolve import NodeDbError, load_node_map, match_packs
 from comfy_gateway.output import ExitCode, Reporter, ask
-from comfy_gateway.restart import RESTART_TIMEOUT, restart_comfy
+from comfy_gateway.restart import MANUAL, RESTART_TIMEOUT, try_restart
 from comfy_gateway.trust_cmd import print_pack_report
 
 
@@ -186,9 +186,14 @@ def reload_nodes(
     *,
     force: bool = False,
     timeout: float = RESTART_TIMEOUT,
-) -> tuple[ExitCode, dict[str, Any] | None]:
-    """Restart ComfyUI and check that it now knows `classes`; returns its node definitions."""
-    code = restart_comfy(config, reporter, force=force, timeout=timeout)
+) -> tuple[ExitCode | Literal["manual"], dict[str, Any] | None]:
+    """Restart ComfyUI and check that it now knows `classes`; returns its node definitions.
+
+    `MANUAL` (nothing printed) when `cg` has no way to restart this ComfyUI.
+    """
+    code = try_restart(config, reporter, force=force, timeout=timeout)
+    if code == MANUAL:
+        return MANUAL, None
     if code != ExitCode.OK:
         return code, None
     node_defs = node_definitions(comfy, reporter)
