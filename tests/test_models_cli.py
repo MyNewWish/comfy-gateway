@@ -432,12 +432,13 @@ def remote_comfy(fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Iter
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
     monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
-    urllib.request.install_opener(None)  # urlopen's cached opener read the proxies already
+    # urlopen caches an opener with the proxies it read. Restoring it together with the
+    # env vars keeps one built during teardown (FakeComfy.stop polls) out of later tests.
+    monkeypatch.setattr(urllib.request, "_opener", None)
     try:
         yield "http://comfy.invalid:8188"
     finally:
         proxy.shutdown()
-        urllib.request.install_opener(None)
 
 
 def test_downloads_are_disabled_when_comfyui_is_remote(
