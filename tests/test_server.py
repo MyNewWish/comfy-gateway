@@ -1,0 +1,377 @@
+"""The OpenAI-compatible API, through the OpenAI Python SDK against the fake ComfyUI.
+
+The server's HTTP surface is reached in-process through an ASGI transport; the
+Gateway behind it is started the way `cg serve` starts it.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import time
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+
+import httpx2 as httpx
+import openai
+import pytest
+from openai import AsyncOpenAI
+
+from comfy_gateway.config import Config
+from comfy_gateway.jobs import probe
+from comfy_gateway.server import Gateway, create_app
+from fakes.plugin import FakeComfy
+from test_validate_cli import add_workflow, read_mapping, write_mapping
+
+PNG = (
+    Path(__file__).parent.parent / "src" / "comfy_gateway" / "fixtures" / "image.png"
+).read_bytes()
+BASE = "http://127.0.0.1:8100"
+
+
+def add_video_workflow(project: Path) -> Path:
+    """A video Workflow whose frame count follows `duration` (8 fps)."""
+    folder = add_workflow(project, "clip", "video")
+    data = read_mapping(folder)
+    data["params"]["duration"] = {"type": "number", "default": 1, "min": 0.5, "binds": []}
+    data["params"]["batch_size"].update(
+        {"from": "duration", "transform": [{"mul": 8}, {"round_to": 1}]}
+    )
+    data["params"]["batch_size"].pop("default", None)
+    write_mapping(folder, data)
+    return folder
+
+
+def add_caption_workflow(project: Path) -> Path:
+    folder = add_workflow(project, "caption", "caption")
+    data = read_mapping(folder)
+    data["params"]["prompt"] = {"type": "string", "default": "", "binds": [{"to": "2.value"}]}
+    write_mapping(folder, data)
+    return folder
+
+
+def append_env(project: Path, **settings: str) -> None:
+    with (project / ".env").open("a") as env:
+        env.writelines(f"{key}={value}\n" for key, value in settings.items())
+
+
+@pytest.fixture
+def project(project_dir: Path, fake_comfy_launcher: FakeComfy) -> Path:
+    """Workflows of every kind; ComfyUI not started (autostart is on by default)."""
+    add_workflow(project_dir, "txt2img")
+    add_workflow(project_dir, "edit", "edit_two_refs")
+    add_workflow(project_dir, "music", "music")
+    add_video_workflow(project_dir)
+    add_caption_workflow(project_dir)
+    return project_dir
+
+
+@pytest.fixture
+def gateway(project: Path, fake_comfy: FakeComfy) -> Iterator[Gateway]:
+    gateway = Gateway(Config.load(project))
+    gateway.start()
+    assert gateway.wait_ready(30)
+    try:
+        yield gateway
+    finally:
+        gateway.close()
+
+
+def sdk(gateway: Gateway, api_key: str = "unused") -> AsyncOpenAI:
+    transport = httpx.ASGITransport(app=create_app(gateway))
+    return AsyncOpenAI(
+        api_key=api_key,
+        base_url=f"{BASE}/v1",
+        http_client=httpx.AsyncClient(transport=transport, base_url=BASE, timeout=60),
+        max_retries=0,
+    )
+
+
+@pytest.fixture
+async def client(gateway: Gateway) -> AsyncIterator[AsyncOpenAI]:
+    async with sdk(gateway) as client:
+        yield client
+
+
+async def fetch(client: AsyncOpenAI, url: str) -> httpx.Response:
+    http: httpx.AsyncClient = client._client  # pyright: ignore[reportPrivateUsage]
+    return await http.get(url, headers={"Authorization": f"Bearer {client.api_key}"})
+
+
+async def test_models_lists_one_model_per_workflow(client: AsyncOpenAI) -> None:
+    models = [m.id async for m in client.models.list()]
+
+    assert sorted(models) == ["caption", "clip", "edit", "music", "txt2img"]
+
+
+async def test_an_invalid_workflow_is_skipped_with_a_logged_error_and_others_are_served(
+    project: Path, fake_comfy: FakeComfy, caplog: pytest.LogCaptureFixture
+) -> None:
+    broken = add_workflow(project, "broken")
+    data = read_mapping(broken)
+    data["params"]["width"]["binds"] = [{"to": "99.width"}]
+    write_mapping(broken, data)
+    (project / "workflows" / "unreadable").mkdir()
+    (project / "workflows" / "unreadable" / "mapping.json").write_text("{not json")
+
+    gateway = Gateway(Config.load(project))
+    with caplog.at_level(logging.ERROR):
+        gateway.start()
+        assert gateway.wait_ready(30)
+    try:
+        async with sdk(gateway) as client:
+            models = [m.id async for m in client.models.list()]
+            image = await client.images.generate(model="txt2img", prompt="a cat")
+    finally:
+        gateway.close()
+
+    assert "broken" not in models
+    assert "unreadable" not in models
+    assert "txt2img" in models
+    assert image.data
+    skipped = [r.getMessage() for r in caplog.records if "skipped" in r.getMessage()]
+    assert any("broken" in m for m in skipped)
+    assert any("unreadable" in m for m in skipped)
+
+
+async def test_503_while_comfyui_is_down_until_it_comes_up(
+    project: Path, fake_comfy_launcher: FakeComfy
+) -> None:
+    append_env(project, COMFY_AUTOSTART="false")
+    gateway = Gateway(Config.load(project))
+    gateway.start()
+    try:
+        async with sdk(gateway) as client:
+            with pytest.raises(openai.APIStatusError) as refused:
+                await client.models.list()
+            assert refused.value.status_code == 503
+            assert fake_comfy_launcher.pid is None  # autostart is off
+
+            fake_comfy_launcher.start()
+            assert gateway.wait_ready(30)
+            models = [m.id async for m in client.models.list()]
+    finally:
+        gateway.close()
+
+    assert "txt2img" in models
+
+
+async def test_503_when_comfyui_goes_down_after_start(
+    gateway: Gateway, client: AsyncOpenAI, fake_comfy: FakeComfy
+) -> None:
+    fake_comfy.stop()
+
+    with pytest.raises(openai.APIStatusError) as refused:
+        await client.images.generate(model="txt2img", prompt="a cat")
+
+    assert refused.value.status_code == 503
+
+
+async def test_images_generations_with_size_n_and_extra_params(
+    client: AsyncOpenAI, fake_comfy: FakeComfy
+) -> None:
+    result = await client.images.generate(
+        model="txt2img",
+        prompt="a red fox",
+        size="128x64",
+        n=2,
+        response_format="b64_json",
+        extra_body={"steps": 3, "seed": 42},
+    )
+
+    assert len(result.data or []) == 2
+    for image in result.data or []:
+        info = probe(base64.b64decode(image.b64_json or ""))
+        assert (info.format, info.width, info.height) == ("png", 128, 64)
+    (prompt,) = [r["json"]["prompt"] for r in fake_comfy.requests("/prompt") if "json" in r]
+    assert prompt["5"]["inputs"]["batch_size"] == 2
+    assert prompt["3"]["inputs"]["seed"] == 42
+    assert prompt["3"]["inputs"]["steps"] == 3
+    assert prompt["6"]["inputs"]["text"] == "a red fox"
+
+
+async def test_n_without_a_batch_param_runs_jobs_with_successive_seeds(
+    client: AsyncOpenAI, project: Path, fake_comfy: FakeComfy
+) -> None:
+    data = await client.images.edit(
+        model="edit",
+        image=[("a.png", PNG, "image/png"), ("b.png", PNG, "image/png")],
+        prompt="make it night",
+        n=3,
+        extra_body={"seed": 7},
+    )
+
+    assert len(data.data or []) == 3
+    seeds = [r["json"]["prompt"]["30"]["inputs"]["seed"] for r in fake_comfy.requests("/prompt")]
+    assert seeds == [7, 8, 9]
+
+
+async def test_response_format_url_serves_the_file(client: AsyncOpenAI) -> None:
+    result = await client.images.generate(model="txt2img", prompt="a cat", size="64x64")
+
+    url = (result.data or [])[0].url or ""
+    assert url.startswith(f"{BASE}/files/")
+    response = await fetch(client, url)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert probe(response.content).width == 64
+
+
+async def test_files_outside_the_outputs_are_not_served(client: AsyncOpenAI, project: Path) -> None:
+    (project / "data").mkdir(exist_ok=True)
+    (project / "data" / "secret.txt").write_text("no")
+
+    for path in ("../secret.txt", "..%2Fsecret.txt", "../../.env"):
+        response = await fetch(client, f"{BASE}/files/{path}")
+        assert response.status_code == 404
+
+
+async def test_images_edits_takes_several_images_and_maps_them_in_order(
+    client: AsyncOpenAI, fake_comfy: FakeComfy
+) -> None:
+    other = PNG.replace(b"IEND", b"IEND", 1) + b"\x00"  # different bytes, same image
+
+    result = await client.images.edit(
+        model="edit",
+        image=[("one.png", PNG, "image/png"), ("two.png", other, "image/png")],
+        prompt="swap them",
+        response_format="b64_json",
+    )
+
+    assert (result.data or [])[0].b64_json
+    (prompt,) = [r["json"]["prompt"] for r in fake_comfy.requests("/prompt")]
+    first, second = prompt["10"]["inputs"]["image"], prompt["11"]["inputs"]["image"]
+    assert first != second
+    assert prompt["20"]["inputs"]["text"] == "swap them"
+
+
+async def test_audio_speech_runs_an_audio_workflow(client: AsyncOpenAI) -> None:
+    speech = await client.audio.speech.create(
+        model="music",
+        input="lo-fi piano",
+        voice="alloy",
+        extra_body={"duration": 3},
+    )
+
+    info = probe(speech.content)
+    assert info.format == "flac"
+    assert info.duration == pytest.approx(3, abs=0.01)
+
+
+@pytest.mark.filterwarnings("ignore:The Sora API:DeprecationWarning")
+async def test_videos_are_async_with_status_and_content(client: AsyncOpenAI) -> None:
+    video = await client.videos.create(
+        model="clip",  # pyright: ignore[reportArgumentType]
+        prompt="a wave breaking",
+        seconds="2",  # pyright: ignore[reportArgumentType]
+        size="64x48",  # pyright: ignore[reportArgumentType]
+    )
+    assert video.status in ("queued", "in_progress", "completed")
+
+    deadline = time.monotonic() + 30
+    while video.status != "completed" and time.monotonic() < deadline:
+        video = await client.videos.retrieve(video.id)
+        assert video.status != "failed"
+    content = await client.videos.download_content(video.id)
+
+    assert video.progress == 100
+    info = probe(content.content)
+    assert (info.format, info.width, info.height) == ("mp4", 64, 48)
+    assert info.duration == pytest.approx(2, abs=0.01)
+
+
+async def test_chat_completions_runs_a_text_workflow_with_an_image(
+    client: AsyncOpenAI, fake_comfy: FakeComfy
+) -> None:
+    data_url = f"data:image/png;base64,{base64.b64encode(PNG).decode()}"
+
+    reply = await client.chat.completions.create(
+        model="caption",
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "What is in the picture?"},
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ],
+            }
+        ],
+    )
+
+    assert (reply.choices[0].message.content or "").startswith("caption: What is in the picture?")
+    assert len(fake_comfy.requests("/upload/image")) == 1
+
+
+async def test_endpoints_refuse_models_of_the_wrong_kind_and_unknown_models(
+    client: AsyncOpenAI,
+) -> None:
+    with pytest.raises(openai.BadRequestError):
+        await client.chat.completions.create(
+            model="txt2img", messages=[{"role": "user", "content": "hi"}]
+        )
+    with pytest.raises(openai.BadRequestError):
+        await client.audio.speech.create(model="txt2img", input="hi", voice="alloy")
+    with pytest.raises(openai.NotFoundError):
+        await client.images.generate(model="nope", prompt="a cat")
+    with pytest.raises(openai.BadRequestError, match="unknown parameter colour"):
+        await client.images.generate(model="txt2img", prompt="a", extra_body={"colour": 1})
+    with pytest.raises(openai.BadRequestError, match="steps"):
+        await client.images.generate(model="txt2img", prompt="a", extra_body={"steps": 0})
+
+
+async def test_each_job_has_its_own_log(client: AsyncOpenAI, project: Path) -> None:
+    await client.images.generate(model="txt2img", prompt="a cat", size="64x64")
+
+    (log,) = (project / "data" / "outputs").glob("*/*/job.log")
+    text = log.read_text()
+    assert "submitted" in text
+    assert "success" in text
+    record = json.loads((log.parent / "job.json").read_text())
+    assert record["prompt_id"] in text
+
+
+@pytest.mark.parametrize(
+    ("base", "headers"),
+    [
+        ("http://evil.example", {}),
+        (BASE, {"Origin": "http://evil.example"}),
+    ],
+    ids=["host", "origin"],
+)
+async def test_without_a_key_every_route_refuses_a_non_loopback_host_or_origin(
+    gateway: Gateway, base: str, headers: dict[str, str]
+) -> None:
+    app = create_app(gateway)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=base, headers=headers
+    ) as http:
+        models = await http.get("/v1/models")
+        files = await http.get("/files/nothing.png")
+        allowed = await http.get(f"{BASE}/v1/models", headers={"Origin": "http://localhost:3000"})
+
+    assert models.status_code == 421
+    assert files.status_code == 421
+    assert allowed.status_code == 200
+
+
+async def test_with_a_key_every_route_needs_the_bearer_key(
+    project: Path, fake_comfy: FakeComfy
+) -> None:
+    append_env(project, GATEWAY_API_KEY="s3cret-key")
+    gateway = Gateway(Config.load(project))
+    gateway.start()
+    assert gateway.wait_ready(30)
+    try:
+        async with sdk(gateway, api_key="s3cret-key") as good:
+            result = await good.images.generate(model="txt2img", prompt="a", size="64x64")
+            assert [m.id async for m in good.models.list()]
+            assert (await fetch(good, (result.data or [])[0].url or "")).status_code == 200
+        async with sdk(gateway, api_key="wrong") as bad:
+            with pytest.raises(openai.AuthenticationError):
+                await bad.models.list()
+            with pytest.raises(openai.AuthenticationError):
+                await bad.images.generate(model="txt2img", prompt="a")
+            assert (await fetch(bad, (result.data or [])[0].url or "")).status_code == 401
+    finally:
+        gateway.close()

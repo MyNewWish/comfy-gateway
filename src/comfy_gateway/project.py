@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import comfy_gateway
-from comfy_gateway import __version__
+from comfy_gateway import __version__, jsonfile
 from comfy_gateway.config import (
     DEFAULT_DATA_DIR,
     ENV_FILE,
@@ -42,6 +42,16 @@ CG_DATA_DIR={data_dir}
 # COMFY_ROOT=
 # COMFY_PYTHON=
 # COMFY_LAUNCHER=
+
+# Folders clients may pass local input paths from, separated by the OS path
+# separator (; on Windows, : elsewhere). Unset: URLs and base64 only.
+# ALLOWED_INPUT_DIRS=
+
+# `cg serve`: address and port (anything but 127.0.0.1 needs GATEWAY_API_KEY),
+# and whether to start a local ComfyUI that is down.
+# CG_HOST=127.0.0.1
+# CG_PORT=8100
+# COMFY_AUTOSTART=true
 
 # Secrets, read only by the gateway's code (never from the shell environment).
 {secrets}"""
@@ -89,7 +99,19 @@ cd /d "%~dp0"
 uv run cg serve %*
 """
 
-CLAUDE_SETTINGS = {"permissions": {"deny": ["Read(./.env)", "Read(**/.env)"]}}
+ENV_READ_COMMANDS = ("cat", "head", "tail", "less", "more", "type", "grep", "rg")
+CLAUDE_SETTINGS = {
+    "permissions": {
+        # Claude Code applies Read deny rules to Grep and Glob too (Grep()/Glob() rules
+        # do not exist); shell reads need Bash argument patterns, which are best effort.
+        "deny": [
+            "Read(./.env)",
+            "Read(**/.env)",
+            "Read(**/.env.*)",
+            *(f"Bash({command} *.env*)" for command in ENV_READ_COMMANDS),
+        ]
+    }
+}
 
 
 def _env_text(data_dir: str) -> str:
@@ -138,7 +160,7 @@ def init_project(
     scaffold.file("pyproject.toml", pyproject)
     scaffold.file("serve.sh", SERVE_SH, executable=True)
     scaffold.file("serve.bat", SERVE_BAT, newline="\r\n")
-    scaffold.file(".claude/settings.json", json.dumps(CLAUDE_SETTINGS, indent=2) + "\n")
+    scaffold.file(".claude/settings.json", jsonfile.dumps(CLAUDE_SETTINGS))
     reporter.item("OK", project.as_posix())
     return ExitCode.OK
 
@@ -154,11 +176,11 @@ def package_requirement(reporter: Reporter) -> str:
         commit = _git("rev-parse", "HEAD")
         if commit:
             if _git("status", "--porcelain", "--untracked-files=no"):
-                reason = "uncommitted changes are not in the pinned commit"
-                reporter.item("WARN", "pin", commit=commit, reason=reason)
+                detail = "uncommitted changes are not in the pinned commit"
+                reporter.item("WARN", "pin", commit=commit, detail=detail)
             if not _git("branch", "-r", "--contains", commit):
                 reporter.item(
-                    "WARN", "pin", commit=commit, reason="not pushed to any remote branch"
+                    "WARN", "pin", commit=commit, detail="not pushed to any remote branch"
                 )
     if commit:
         return f"{PACKAGE} @ git+{REPO_URL}@{commit}"

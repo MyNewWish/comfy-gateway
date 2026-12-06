@@ -1,0 +1,112 @@
+{
+  "id": "ltx-t2v",
+  "kind": "video",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "5.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "negative_prompt": {
+      "type": "string",
+      "default": "pc game, console game, video game, cartoon, childish, ugly",
+      "binds": [
+        {
+          "to": "6.text",
+          "title": "Negative Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 768,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "8.width",
+          "title": "Video Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 512,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "8.height",
+          "title": "Video Latent"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "description": "seconds at 24 fps",
+      "binds": []
+    },
+    "frames": {
+      "type": "int",
+      "min": 1,
+      "max": 241,
+      "from": "duration",
+      "transform": [
+        {
+          "mul": 24
+        },
+        {
+          "round_to": "8k+1"
+        }
+      ],
+      "binds": [
+        {
+          "to": "8.length",
+          "title": "Video Latent"
+        },
+        {
+          "to": "9.frames_number",
+          "title": "Audio Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "14.noise_seed",
+          "title": "Noise"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "20",
+      "type": "video",
+      "name": "video"
+    }
+  ],
+  "prompt_guide": "Write one flowing paragraph that reads like a shot description, in present tense: start with the main action, then the subject's appearance, the setting, the camera (\"handheld\", \"slow pull back\", \"close-up\"), lighting and colour. LTX-2.5 also generates the soundtrack, so describe what is heard: dialogue in quotes with who says it, ambient sound, music. Be literal and specific; about 4 to 8 sentences. Width and height are multiples of 32; the clip runs at 24 fps.",
+  "test": {
+    "overrides": {
+      "prompt": "a candle flame flickering on a table, soft crackle of the wick",
+      "width": 384,
+      "height": 256,
+      "duration": 1
+    }
+  }
+}

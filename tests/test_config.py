@@ -145,6 +145,43 @@ def test_discovery_roots_can_be_overridden(tmp_path: Path) -> None:
     assert Config.load(write_env(tmp_path / "other", "")).discovery_roots is None
 
 
+def test_comfy_ports_default_to_the_usual_ones_and_can_be_overridden(tmp_path: Path) -> None:
+    assert Config.load(write_env(tmp_path / "a", "")).comfy_ports == (
+        8188, 8000, 8189, 8190, 8001, 8288,
+    )  # fmt: skip
+    assert Config.load(write_env(tmp_path / "b", "CG_COMFY_PORTS=9000, 9001\n")).comfy_ports == (
+        9000,
+        9001,
+    )
+
+
+def test_mcp_tools_is_generic_unless_per_workflow(tmp_path: Path) -> None:
+    assert Config.load(write_env(tmp_path / "a", "")).mcp_tools == "generic"
+    per = write_env(tmp_path / "b", "MCP_TOOLS=per_workflow\n")
+    assert Config.load(per).mcp_tools == "per_workflow"
+    with pytest.raises(ConfigError, match="MCP_TOOLS"):
+        Config.load(write_env(tmp_path / "c", "MCP_TOOLS=all\n"))
+
+
+@pytest.mark.parametrize(
+    ("url", "remote"),
+    [
+        (None, False),
+        ("http://127.0.0.1:8188", False),
+        ("http://localhost:8000", False),
+        ("http://[::1]:8188", False),
+        ("http://192.168.1.20:8188", True),
+        ("https://comfy.example.com", True),
+    ],
+)
+def test_a_comfyui_on_another_machine_is_remote(
+    tmp_path: Path, url: str | None, remote: bool
+) -> None:
+    project = write_env(tmp_path / "gw", f"COMFY_URL={url}\n" if url else "")
+
+    assert Config.load(project).comfy_is_remote is remote
+
+
 def test_secrets_are_readable_by_code_but_never_shown(tmp_path: Path) -> None:
     project = write_env(
         tmp_path / "gw",

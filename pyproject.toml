@@ -4,7 +4,14 @@ version = "0.1.0"
 description = "Set up local ComfyUI workflows and serve them as an OpenAI-compatible API and MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "fastapi>=0.162.5",
+    "mcp>=2.3",
+    "picklescan>=1.0.4",
+    "python-multipart>=0.0.32",
+    "uvicorn>=0.30",
+    "websockets>=14",
+]
 
 [project.scripts]
 cg = "comfy_gateway.cli:main"
@@ -12,6 +19,7 @@ cg = "comfy_gateway.cli:main"
 [dependency-groups]
 dev = [
     "aiohttp>=3.10",
+    "openai>=3.65.0",
     "pre-commit>=4",
     "pyright>=1.1.400",
     "pytest>=8",

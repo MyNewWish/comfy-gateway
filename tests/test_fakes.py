@@ -203,12 +203,24 @@ class TestFakeComfy:
 
         post_json(f"{fake_comfy.url}/manager/reboot", {})
         deadline = time.monotonic() + 20
-        while fake_comfy.pid == before and time.monotonic() < deadline:
+        while fake_comfy.pid in (before, None) and time.monotonic() < deadline:
             time.sleep(0.05)
         fake_comfy.wait_until_up()
 
         assert fake_comfy.pid != before
         assert fake_comfy.requests("/manager/reboot")
+
+    def test_files_caught_mid_write_by_a_relaunching_process_read_as_not_there_yet(
+        self, tmp_path: Path
+    ) -> None:
+        # A relaunched fake truncates its pid file before writing it and appends
+        # each request line in pieces; a test polling at that moment must not crash.
+        fake = FakeComfy(tmp_path, 1, tmp_path / "launcher")
+        (tmp_path / "fake_comfy.pid").write_text("")
+        (tmp_path / "fake_requests.jsonl").write_text('{"path": "/a"}\n{"path": "/')
+
+        assert fake.pid is None
+        assert fake.requests() == [{"path": "/a"}]
 
     def test_stop_takes_it_down(self, fake_comfy: FakeComfy) -> None:
         fake_comfy.stop()

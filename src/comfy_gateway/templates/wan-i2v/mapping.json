@@ -1,0 +1,132 @@
+{
+  "id": "wan-i2v",
+  "kind": "video",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "6.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "negative_prompt": {
+      "type": "string",
+      "default": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+      "binds": [
+        {
+          "to": "7.text",
+          "title": "Negative Prompt"
+        }
+      ]
+    },
+    "image": {
+      "type": "image",
+      "required": true,
+      "description": "the first frame",
+      "binds": [
+        {
+          "to": "5.image",
+          "title": "Start Image"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1280,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "8.width",
+          "title": "Video Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 704,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "8.height",
+          "title": "Video Latent"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "description": "seconds at 24 fps",
+      "binds": []
+    },
+    "frames": {
+      "type": "int",
+      "min": 1,
+      "max": 241,
+      "from": "duration",
+      "transform": [
+        {
+          "mul": 24
+        },
+        {
+          "round_to": "4k+1"
+        }
+      ],
+      "binds": [
+        {
+          "to": "8.length",
+          "title": "Video Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "9.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 20,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "9.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "12",
+      "type": "video",
+      "name": "video"
+    }
+  ],
+  "prompt_guide": "The image is the first frame: do not re-describe what is already in it. Describe what happens next, in order: the subject's motion, the camera move (\"slow dolly in\", \"pan left\", \"static shot\"), and changes of light or weather. One or two short sentences per second of video; keep it physically plausible. 1280x704 or 704x1280 matches the model's training; the clip runs at 24 fps.",
+  "test": {
+    "overrides": {
+      "prompt": "the scene slowly comes to life, gentle camera push in",
+      "width": 480,
+      "height": 288,
+      "duration": 1,
+      "steps": 4
+    }
+  }
+}

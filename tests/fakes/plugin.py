@@ -6,6 +6,8 @@
 - `fake_comfy`: a fake ComfyUI already running; stopped at teardown.
 - `fake_nvidia_smi`: a fake `nvidia-smi` first on PATH.
 - `fake_git`: a fake `git` first on PATH, describing the gateway's own checkout.
+- `fake_7z`: a fake `7z` first on PATH that unpacks the zip files tests use as `.7z` archives.
+- `fake_comfy_python`: ComfyUI's Python (`COMFY_PYTHON`) that records pip installs.
 - `project_dir`: a Project folder whose `.env` points at the fakes that a test also requests.
 """
 
@@ -21,6 +23,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -30,9 +33,11 @@ from typing import Any
 import pytest
 
 from fakes import comfy as comfy_module
+from fakes import comfy_python as comfy_python_module
 from fakes import git as git_module
 from fakes import internet as internet_module
 from fakes import nvidia_smi as nvidia_smi_module
+from fakes import sevenzip as sevenzip_module
 from fakes.internet import FakeInternet
 
 FAKES_DIR = Path(__file__).parent
@@ -68,8 +73,11 @@ class FakeComfy:
 
     @property
     def pid(self) -> int | None:
-        pid_file = self.root / comfy_module.PID_FILE
-        return int(pid_file.read_text()) if pid_file.exists() else None
+        """The running fake's pid; None while a (re)launching one has yet to write it."""
+        try:
+            return int((self.root / comfy_module.PID_FILE).read_text())
+        except (OSError, ValueError):
+            return None
 
     def start(self) -> None:
         """Start it as the gateway would, through the launcher script, and wait until up."""
@@ -120,9 +128,18 @@ class FakeComfy:
     def requests(self, path: str | None = None) -> list[dict[str, Any]]:
         """Requests the fake has received (method, path, query, json), oldest first."""
         log = self.root / comfy_module.REQUEST_LOG
-        lines = log.read_text().splitlines() if log.exists() else []
-        entries = [json.loads(line) for line in lines]
+        text = log.read_text() if log.exists() else ""
+        # A line the fake is still writing has no newline yet; it is read next time.
+        complete = text[: text.rfind("\n") + 1]
+        entries = [json.loads(line) for line in complete.splitlines()]
         return [e for e in entries if path is None or e["path"] == path]
+
+    def add_template(self, name: str, workflow: dict[str, Any]) -> Path:
+        """Ship an official template, served as `/templates/<name>.json` like ComfyUI does."""
+        path = self.root / comfy_module.TEMPLATES_DIR / f"{name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(workflow))
+        return path
 
     def add_model(self, folder: str, name: str, content: bytes = b"weights") -> Path:
         """Put a model file where ComfyUI would list it (e.g. `checkpoints`, `vae`)."""
@@ -172,6 +189,34 @@ RTX_4090 = {
     "compute_cap": "8.9",
     "uuid": "GPU-00000000-0000-0000-0000-000000004090",
 }
+
+
+@pytest.fixture(autouse=True)
+def real_comfyui_is_invisible(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real ComfyUI on this machine's usual ports looks down to every test but the GPU suite.
+
+    Installs default to those ports (8188 for portable, 8000 for Desktop), so `cg
+    doctor` probes them even when `CG_COMFY_PORTS` points elsewhere. The fakes
+    always listen on free ports, never on these.
+    """
+    if request.node.get_closest_marker("gpu") is not None:
+        return
+    from comfy_gateway import comfy_client, doctor, restart
+    from comfy_gateway.config import COMFY_PORTS
+    from comfy_gateway.server import gateway
+
+    real = comfy_client.health
+
+    def health(url: str, timeout: float = comfy_client.HEALTH_TIMEOUT) -> comfy_client.Health:
+        parts = urllib.parse.urlsplit(url)
+        if parts.hostname in ("127.0.0.1", "localhost", "::1") and parts.port in COMFY_PORTS:
+            return comfy_client.Health(comfy_client.State.DOWN)
+        return real(url, timeout)
+
+    for module in (comfy_client, doctor, restart, gateway):
+        monkeypatch.setattr(module, "health", health)
 
 
 @pytest.fixture
@@ -237,18 +282,128 @@ def fake_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGit:
     return fake
 
 
+@dataclass
+class Fake7z:
+    log: Path
+
+    @property
+    def calls(self) -> list[list[str]]:
+        lines = self.log.read_text().splitlines() if self.log.exists() else []
+        return [json.loads(line) for line in lines]
+
+
+@pytest.fixture
+def fake_7z(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fake7z:
+    bin_dir = tmp_path / "fake-7z-bin"
+    bin_dir.mkdir()
+    log = bin_dir / "7z.log"
+    script = sevenzip_module.__file__
+    write_script(
+        bin_dir / "7z",
+        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{log}" "$@"\n',
+        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{log}" %*\r\n',
+    )
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    return Fake7z(log)
+
+
+@dataclass
+class FakePython:
+    """ComfyUI's Python as `COMFY_PYTHON`: records pip installs instead of running them."""
+
+    path: Path
+    state_file: Path
+
+    @property
+    def calls(self) -> list[dict[str, Any]]:
+        if not self.state_file.exists():
+            return []
+        return json.loads(self.state_file.read_text()).get("calls", [])
+
+    @property
+    def requirements(self) -> list[str]:
+        """Every requirement line pip was asked to install, across calls."""
+        return [
+            line.strip()
+            for call in self.calls
+            for text in call["requirements"].values()
+            for line in text.splitlines()
+            if line.strip()
+        ]
+
+    @property
+    def constraints(self) -> list[str]:
+        """Every constraint line (`-c` file) pip was given, across calls."""
+        return [
+            line.strip()
+            for call in self.calls
+            for text in call.get("constraints", {}).values()
+            for line in text.splitlines()
+            if line.strip()
+        ]
+
+    def installed(self, packages: dict[str, str]) -> None:
+        """The packages (name -> version) `pip list` reports as installed."""
+        self._update(installed=packages)
+
+    def fail(self, stderr: str = "ERROR: No matching distribution found") -> None:
+        self._update(exit_code=1, stderr=stderr)
+
+    def _update(self, **values: Any) -> None:
+        state = json.loads(self.state_file.read_text()) if self.state_file.exists() else {}
+        state.update(values)
+        self.state_file.write_text(json.dumps(state))
+
+
+@pytest.fixture
+def fake_comfy_python(tmp_path: Path) -> FakePython:
+    bin_dir = tmp_path / "fake-comfy-python"
+    bin_dir.mkdir()
+    state = bin_dir / "calls.json"
+    script = comfy_python_module.__file__
+    path = write_script(
+        bin_dir / "python",
+        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{state}" "$@"\n',
+        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{state}" %*\r\n',
+    )
+    return FakePython(path, state)
+
+
 @pytest.fixture
 def project_dir(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     """A minimal Project folder whose `.env` points at whichever fakes the test uses."""
     project = tmp_path / "project"
     project.mkdir()
     (project / "workflows").mkdir()
-    env = {"CG_DATA_DIR": "data", "CG_DISCOVERY_ROOTS": str(tmp_path / "discovery")}
+    # The port scan never reaches a real ComfyUI: only the fake's port, or one nobody uses.
+    # Outside services point at a port nobody listens on unless the test uses the fake internet.
+    nowhere = f"http://127.0.0.1:{free_port()}"
+    env = {
+        "CG_DATA_DIR": "data",
+        "CG_DISCOVERY_ROOTS": str(tmp_path / "discovery"),
+        "CG_COMFY_PORTS": str(free_port()),
+        "HF_ENDPOINT": f"{nowhere}/hf",
+        "CG_GITHUB_URL": f"{nowhere}/github",
+        "CG_GITHUB_API_URL": f"{nowhere}/github-api",
+        "CG_MANAGER_DB_URL": f"{nowhere}/manager",
+        "CG_REGISTRY_URL": f"{nowhere}/registry",
+        "CG_PYPI_URL": f"{nowhere}/pypi-site",
+        "CG_CIVITAI_URL": f"{nowhere}/civitai",
+    }
     if "fake_internet" in request.fixturenames:
         env.update(request.getfixturevalue("fake_internet").env())
     if "fake_comfy" in request.fixturenames or "fake_comfy_launcher" in request.fixturenames:
         fake: FakeComfy = request.getfixturevalue("fake_comfy_launcher")
-        env.update({"COMFY_URL": fake.url, "COMFY_LAUNCHER": str(fake.launcher)})
+        env.update(
+            {
+                "COMFY_URL": fake.url,
+                "COMFY_LAUNCHER": str(fake.launcher),
+                "CG_COMFY_PORTS": str(fake.port),
+            }
+        )
+    if "fake_comfy_python" in request.fixturenames:
+        python: FakePython = request.getfixturevalue("fake_comfy_python")
+        env["COMFY_PYTHON"] = str(python.path)
     (project / ".env").write_text("".join(f"{k}={v}\n" for k, v in env.items()))
     return project
 

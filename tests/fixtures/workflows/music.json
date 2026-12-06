@@ -1,0 +1,43 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {"ckpt_name": "ace_step_v1_3.5b.safetensors"},
+    "_meta": {"title": "Load Checkpoint"}
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "lo-fi piano, rain", "clip": ["1", 1]},
+    "_meta": {"title": "Tags"}
+  },
+  "3": {
+    "class_type": "EmptyAceStepLatentAudio",
+    "inputs": {"seconds": 30, "batch_size": 1},
+    "_meta": {"title": "Empty Audio Latent"}
+  },
+  "4": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 7,
+      "steps": 50,
+      "cfg": 5,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["2", 0],
+      "latent_image": ["3", 0]
+    },
+    "_meta": {"title": "KSampler"}
+  },
+  "5": {
+    "class_type": "VAEDecodeAudio",
+    "inputs": {"samples": ["4", 0], "vae": ["1", 2]},
+    "_meta": {"title": "VAE Decode Audio"}
+  },
+  "6": {
+    "class_type": "SaveAudio",
+    "inputs": {"filename_prefix": "audio/music", "audio": ["5", 0]},
+    "_meta": {"title": "Save Audio"}
+  }
+}

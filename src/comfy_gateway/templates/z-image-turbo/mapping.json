@@ -1,0 +1,93 @@
+{
+  "id": "z-image-turbo",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "5.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "7.width",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "7.height",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "8.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 8,
+      "min": 1,
+      "max": 30,
+      "binds": [
+        {
+          "to": "8.steps",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "batch_size": {
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "binds": [
+        {
+          "to": "7.batch_size",
+          "title": "Empty Latent"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "10",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Describe the image in detailed natural language (English or Chinese): subject, clothing, expression, setting, light, lens and mood. Z-Image Turbo is tuned for photorealism and renders short text placed in quotes. There is no negative prompt and no CFG: add detail to the prompt instead. 8 steps is the intended setting.",
+  "test": {
+    "overrides": {
+      "prompt": "a ceramic mug of coffee on a windowsill, morning light",
+      "width": 512,
+      "height": 512
+    }
+  }
+}

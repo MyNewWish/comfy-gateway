@@ -26,6 +26,7 @@
     "CLIPLoader.clip_name": "text_encoders",
     "VAELoader.vae_name": "vae",
     "LoraLoader.lora_name": "loras",
+    "LoraLoaderModelOnly.lora_name": "loras",
     "LoadImage.image": "input"
   }
 }

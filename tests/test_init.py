@@ -92,7 +92,11 @@ def test_claude_settings_deny_reading_env(tmp_path: Path) -> None:
     main(["init", str(project)])
 
     settings = json.loads((project / ".claude" / "settings.json").read_text())
-    assert "Read(./.env)" in settings["permissions"]["deny"]
+    deny = settings["permissions"]["deny"]
+    # Read rules also cover Grep and Glob; Bash reads need their own argument patterns.
+    assert {"Read(./.env)", "Read(**/.env)", "Read(**/.env.*)"} <= set(deny)
+    for command in ("cat", "head", "tail", "less", "more", "type", "grep", "rg"):
+        assert f"Bash({command} *.env*)" in deny
 
 
 @pytest.mark.usefixtures("uv_on_path")
@@ -247,7 +251,7 @@ def test_unpushed_commit_is_pinned_with_a_warning(
 
     assert pinned(project) == [PIN]
     out = capsys.readouterr().out.splitlines()
-    assert f'WARN pin commit={COMMIT} reason="not pushed to any remote branch"' in out
+    assert f'WARN pin commit={COMMIT} detail="not pushed to any remote branch"' in out
     assert json.loads(out[-1])["ok"] is True
 
 
@@ -261,7 +265,7 @@ def test_uncommitted_changes_are_warned_about(
 
     out = capsys.readouterr().out.splitlines()
     assert (
-        f'WARN pin commit={COMMIT} reason="uncommitted changes are not in the pinned commit"' in out
+        f'WARN pin commit={COMMIT} detail="uncommitted changes are not in the pinned commit"' in out
     )
 
 

@@ -21,6 +21,23 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import TextIO
 
+GIB = 1024**3
+"""Bytes in a GiB: every size the CLI prints in `*_gb=` fields or prompts is in GiB."""
+
+
+def gib(size: float, digits: int = 1) -> str:
+    """A byte count in GiB, for output."""
+    return f"{size / GIB:.{digits}f}"
+
+
+def ask(question: str, stdin: TextIO | None = None) -> bool:
+    """The one y/N prompt: asked on stderr, only at a terminal; anything but a typed yes is no."""
+    stream = stdin or sys.stdin
+    if not stream.isatty():
+        return False
+    print(f"{question} [y/N] ", end="", file=sys.stderr, flush=True)
+    return stream.readline().strip().lower() in ("y", "yes")
+
 
 class ExitCode(IntEnum):
     OK = 0
@@ -31,6 +48,9 @@ class ExitCode(IntEnum):
     NEEDS_APPROVAL = 5
     VALIDATION_FAILED = 6
     COMFY_DOWN = 7
+    TEST_FAILED = 8
+    NEEDS_CONFIRMATION = 9
+    COMFY_BUSY = 10
 
 
 @dataclass(frozen=True)

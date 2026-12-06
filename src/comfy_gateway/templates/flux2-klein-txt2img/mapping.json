@@ -1,0 +1,101 @@
+{
+  "id": "flux2-klein-txt2img",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "4.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "9.width",
+          "title": "Empty Latent"
+        },
+        {
+          "to": "8.width",
+          "title": "Scheduler"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "9.height",
+          "title": "Empty Latent"
+        },
+        {
+          "to": "8.height",
+          "title": "Scheduler"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "10.noise_seed",
+          "title": "Noise"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 4,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "8.steps",
+          "title": "Scheduler"
+        }
+      ]
+    },
+    "batch_size": {
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "binds": [
+        {
+          "to": "9.batch_size",
+          "title": "Empty Latent"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "13",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Describe the whole picture in plain sentences: subject, action, setting, lighting, style and camera (e.g. \"35mm photo, shallow depth of field\"). FLUX.2 Klein follows long, specific prompts and renders short text you put in quotes. There is no negative prompt: say what you want, not what to avoid. 4 steps is the intended setting.",
+  "test": {
+    "overrides": {
+      "prompt": "a red apple on a wooden table, studio light",
+      "width": 512,
+      "height": 512
+    }
+  }
+}

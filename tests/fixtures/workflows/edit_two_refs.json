@@ -1,0 +1,58 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {"ckpt_name": "v1-5-pruned-emaonly.safetensors"},
+    "_meta": {"title": "Load Checkpoint"}
+  },
+  "10": {
+    "class_type": "LoadImage",
+    "inputs": {"image": "example.png"},
+    "_meta": {"title": "Reference 1"}
+  },
+  "11": {
+    "class_type": "LoadImage",
+    "inputs": {"image": "example.png"},
+    "_meta": {"title": "Reference 2"}
+  },
+  "12": {
+    "class_type": "VAEEncode",
+    "inputs": {"pixels": ["10", 0], "vae": ["1", 2]},
+    "_meta": {"title": "VAE Encode"}
+  },
+  "20": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "make it night", "clip": ["1", 1]},
+    "_meta": {"title": "Prompt"}
+  },
+  "21": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "", "clip": ["1", 1]},
+    "_meta": {"title": "Negative"}
+  },
+  "30": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 1,
+      "steps": 12,
+      "cfg": 5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 0.6,
+      "model": ["1", 0],
+      "positive": ["20", 0],
+      "negative": ["21", 0],
+      "latent_image": ["12", 0]
+    },
+    "_meta": {"title": "KSampler"}
+  },
+  "40": {
+    "class_type": "VAEDecode",
+    "inputs": {"samples": ["30", 0], "vae": ["1", 2]},
+    "_meta": {"title": "VAE Decode"}
+  },
+  "41": {
+    "class_type": "SaveImage",
+    "inputs": {"filename_prefix": "edit", "images": ["40", 0]},
+    "_meta": {"title": "Save Image"}
+  }
+}

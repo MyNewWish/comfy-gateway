@@ -14,7 +14,9 @@ deletes and ComfyUI-Manager's reboot (which re-launches the process).
 Every request (except `/__fake__/*`) is appended to `<root>/fake_requests.jsonl`
 so tests can observe what the gateway sent, across reboots. `POST /__fake__/config`
 sets behaviour: `{"stall": true}` makes every request hang (a busy ComfyUI);
-`{"exec_delay": 0.5}` slows execution per node.
+`{"exec_delay": 0.5}` slows execution per node; `{"manager": false}` removes
+ComfyUI-Manager (its reboot route 404s); `{"paused": true}` keeps prompts queued.
+Settings last until the process restarts.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -41,8 +44,14 @@ from aiohttp import WSMsgType, web
 RECORDED = Path(__file__).parent / "recorded"
 OUTPUT_IMAGE_NODES = {"SaveImage": "output", "PreviewImage": "temp"}
 OUTPUT_AUDIO_NODES = {"SaveAudio"}
+OUTPUT_VIDEO_NODES = {"SaveVideo"}
+OUTPUT_TEXT_NODES = {"PreviewAny"}
 REQUEST_LOG = "fake_requests.jsonl"
 PID_FILE = "fake_comfy.pid"
+CUSTOM_NODES_DIR = "custom_nodes"
+"""Node packs under `<root>/custom_nodes/`; their classes are known after a (re)start."""
+TEMPLATES_DIR = "templates"
+"""Official templates under `<root>/templates/`, served at `/templates/<name>.json`."""
 
 
 @dataclass
@@ -55,6 +64,10 @@ class FakeState:
     loader_fields: dict[str, str]
     stall: bool = False
     exec_delay: float = 0.0
+    manager: bool = True
+    """ComfyUI-Manager is installed: its reboot route answers."""
+    paused: bool = False
+    """Prompts stay queued (someone else's work waiting) until unpaused."""
     counter: int = 0
     queue: list[dict[str, Any]] = field(default_factory=list)
     running: dict[str, Any] | None = None
@@ -87,10 +100,12 @@ class FakeState:
 
 def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
     models = json.loads((RECORDED / "models.json").read_text())
+    node_classes = json.loads((RECORDED / "object_info.json").read_text())
+    node_classes.update(_custom_nodes(root / CUSTOM_NODES_DIR))
     state = FakeState(
         root=root,
         argv=argv or [],
-        object_info=json.loads((RECORDED / "object_info.json").read_text()),
+        object_info=node_classes,
         system_stats=json.loads((RECORDED / "system_stats.json").read_text()),
         folders=models["folders"],
         loader_fields=models["loader_fields"],
@@ -126,6 +141,12 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         if folder not in state.folders:
             raise web.HTTPNotFound()
         return web.json_response(state.files(folder))
+
+    @routes.get("/internal/folder_paths")
+    async def folder_paths(_: web.Request) -> web.Response:
+        paths = {folder: [str(root / "models" / folder)] for folder in state.folders}
+        paths[CUSTOM_NODES_DIR] = [str(root / CUSTOM_NODES_DIR)]
+        return web.json_response(paths)
 
     @routes.get("/embeddings")
     async def embeddings(_: web.Request) -> web.Response:
@@ -208,6 +229,14 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
             {"prompt_id": prompt_id, "number": item["number"], "node_errors": {}}
         )
 
+    @routes.get("/templates/{name}")
+    async def template(request: web.Request) -> web.StreamResponse:
+        base = (root / TEMPLATES_DIR).resolve()
+        path = (base / request.match_info["name"]).resolve()
+        if not path.is_relative_to(base) or not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(path)
+
     @routes.get("/history")
     async def history(_: web.Request) -> web.Response:
         return web.json_response(state.history)
@@ -266,6 +295,8 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         return web.json_response({"name": name, "subfolder": subfolder, "type": kind})
 
     async def reboot(_: web.Request) -> web.Response:
+        if not state.manager:
+            raise web.HTTPNotFound()
         asyncio.get_running_loop().call_later(0.2, _relaunch, state)
         return web.Response(status=200)
 
@@ -298,7 +329,18 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         body = await request.json()
         state.stall = bool(body.get("stall", state.stall))
         state.exec_delay = float(body.get("exec_delay", state.exec_delay))
-        return web.json_response({"stall": state.stall, "exec_delay": state.exec_delay})
+        state.manager = bool(body.get("manager", state.manager))
+        state.paused = bool(body.get("paused", state.paused))
+        if not state.paused:
+            state.wakeup.set()
+        return web.json_response(
+            {
+                "stall": state.stall,
+                "exec_delay": state.exec_delay,
+                "manager": state.manager,
+                "paused": state.paused,
+            }
+        )
 
     @routes.get("/__fake__/requests")
     async def recorded(_: web.Request) -> web.Response:
@@ -322,6 +364,41 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
     app.on_startup.append(start_worker)
     app.on_shutdown.append(stop_worker)
     return app
+
+
+_MAPPINGS = re.compile(r"NODE_CLASS_MAPPINGS\s*=\s*\{(.*?)\}", re.DOTALL)
+_MAPPING_KEY = re.compile(r"""["']([^"']+)["']\s*:""")
+
+
+def _custom_nodes(folder: Path) -> dict[str, Any]:
+    """Node classes of the packs in `custom_nodes/`, read (never run) at startup like ComfyUI.
+
+    Each `NODE_CLASS_MAPPINGS = {"Name": ...}` key becomes an IMAGE -> IMAGE node.
+    Folders ending in `.disabled` or starting with `.` are skipped, as ComfyUI does.
+    """
+    classes: dict[str, Any] = {}
+    if not folder.is_dir():
+        return classes
+    for pack in sorted(p for p in folder.iterdir() if p.is_dir()):
+        if pack.name.startswith(".") or pack.name.endswith(".disabled"):
+            continue
+        for source in sorted(pack.rglob("*.py")):
+            for block in _MAPPINGS.findall(source.read_text(encoding="utf-8", errors="replace")):
+                for name in _MAPPING_KEY.findall(block):
+                    classes[name] = {
+                        "input": {"required": {"image": ["IMAGE"]}},
+                        "input_order": {"required": ["image"]},
+                        "output": ["IMAGE"],
+                        "output_is_list": [False],
+                        "output_name": ["IMAGE"],
+                        "name": name,
+                        "display_name": name,
+                        "description": "",
+                        "python_module": f"custom_nodes.{pack.name}",
+                        "category": "custom",
+                        "output_node": False,
+                    }
+    return classes
 
 
 def _output_classes(info: dict[str, Any]) -> set[str]:
@@ -355,7 +432,7 @@ def _record_and_stall(state: FakeState) -> Any:
 
 async def _worker(state: FakeState) -> None:
     while True:
-        if not state.queue:
+        if not state.queue or state.paused:
             state.wakeup.clear()
             await state.wakeup.wait()
             continue
@@ -377,6 +454,7 @@ async def _execute(state: FakeState, item: dict[str, Any]) -> None:
     outputs: dict[str, Any] = {}
     width, height, batch = _dimensions(prompt)
     seed_key = _seed_key(prompt)
+    seconds = _seconds(prompt)
     for node_id, node in prompt.items():
         if prompt_id in state.interrupted:
             data = {
@@ -407,7 +485,7 @@ async def _execute(state: FakeState, item: dict[str, Any]) -> None:
             )
         if state.exec_delay:
             await asyncio.sleep(state.exec_delay)
-        output = _make_output(state, node, width, height, batch, seed_key)
+        output = _make_output(state, node, width, height, batch, seed_key, seconds, prompt)
         if output:
             outputs[node_id] = output
             await state.broadcast(
@@ -454,7 +532,8 @@ def _dimensions(prompt: dict[str, Any]) -> tuple[int, int, int]:
         inputs = node.get("inputs", {})
         width, height = inputs.get("width"), inputs.get("height")
         if isinstance(width, int) and isinstance(height, int):
-            batch = inputs.get("batch_size", 1)
+            # Video latents (Wan, LTX) count frames in `length`; others in `batch_size`.
+            batch = inputs.get("length", inputs.get("batch_size", 1))
             return width, height, batch if isinstance(batch, int) else 1
     return 64, 64, 1
 
@@ -470,8 +549,24 @@ def _seed_key(prompt: dict[str, Any]) -> str:
     return "|".join(parts)
 
 
+def _seconds(prompt: dict[str, Any]) -> float:
+    """Audio length: the first literal `seconds` input in the prompt, else 1 second."""
+    for node in prompt.values():
+        value = node.get("inputs", {}).get("seconds")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+    return 1.0
+
+
 def _make_output(
-    state: FakeState, node: dict[str, Any], width: int, height: int, batch: int, seed_key: str
+    state: FakeState,
+    node: dict[str, Any],
+    width: int,
+    height: int,
+    batch: int,
+    seed_key: str,
+    seconds: float = 1.0,
+    prompt: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     cls = node["class_type"]
     if cls in OUTPUT_IMAGE_NODES:
@@ -486,9 +581,55 @@ def _make_output(
     if cls in OUTPUT_AUDIO_NODES:
         prefix = str(node["inputs"].get("filename_prefix", "audio/ComfyUI"))
         name, subfolder, path = _next_file(state.root / "output", prefix, "flac")
-        path.write_bytes(b"fLaC" + hashlib.sha256(seed_key.encode()).digest())
+        path.write_bytes(_flac(seconds, seed_key))
         return {"audio": [{"filename": name, "subfolder": subfolder, "type": "output"}]}
+    if cls in OUTPUT_VIDEO_NODES:
+        # Like ComfyUI's SaveVideo: the file is listed under "images", flagged animated.
+        prefix = str(node["inputs"].get("filename_prefix", "video/ComfyUI"))
+        name, subfolder, path = _next_file(state.root / "output", prefix, "mp4")
+        fps = _fps(prompt or {})
+        path.write_bytes(_mp4(width, height, batch / fps, seed_key))
+        return {
+            "images": [{"filename": name, "subfolder": subfolder, "type": "output"}],
+            "animated": [True],
+        }
+    if cls in OUTPUT_TEXT_NODES:
+        return {"text": [f"caption: {_linked_text(prompt or {}, node)} [{seed_key}]"]}
     return None
+
+
+def _fps(prompt: dict[str, Any]) -> float:
+    """Frames per second: the first literal `fps` input, else 8."""
+    for node in prompt.values():
+        value = node.get("inputs", {}).get("fps")
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+            return float(value)
+    return 8.0
+
+
+def _linked_text(prompt: dict[str, Any], node: dict[str, Any]) -> str:
+    """The literal string a text-output node's `source` links to (a String node's value)."""
+    source = node.get("inputs", {}).get("source")
+    if isinstance(source, list) and source:
+        inputs = prompt.get(str(source[0]), {}).get("inputs", {})
+        for key in ("value", "text"):
+            if isinstance(inputs.get(key), str):
+                return inputs[key]
+    return str(source)
+
+
+def _mp4(width: int, height: int, seconds: float, key: str) -> bytes:
+    """An MP4 with only the boxes readers need: size in `tkhd`, duration in `mvhd`."""
+
+    def box(name: bytes, payload: bytes) -> bytes:
+        return struct.pack(">I", 8 + len(payload)) + name + payload
+
+    timescale = 1000
+    mvhd = bytes(12) + struct.pack(">II", timescale, round(seconds * timescale)) + bytes(80)
+    tkhd = bytes(76) + struct.pack(">II", width << 16, height << 16)
+    ftyp = box(b"ftyp", b"isom" + bytes(4) + b"isomiso2mp41")
+    moov = box(b"moov", box(b"mvhd", mvhd) + box(b"trak", box(b"tkhd", tkhd)))
+    return ftyp + moov + box(b"mdat", hashlib.sha256(key.encode()).digest())
 
 
 def _next_file(base: Path, prefix: str, ext: str) -> tuple[str, str, Path]:
@@ -500,6 +641,22 @@ def _next_file(base: Path, prefix: str, ext: str) -> tuple[str, str, Path]:
         n += 1
     name = f"{stem}_{n:05}_.{ext}"
     return name, subfolder, folder / name
+
+
+def _flac(seconds: float, key: str) -> bytes:
+    """A FLAC header whose STREAMINFO says `seconds` at 44.1 kHz, plus bytes that depend on `key`.
+
+    There are no audio frames; readers of the header see the right length.
+    """
+    rate, channels, bits = 44100, 2, 16
+    samples = round(seconds * rate)
+    packed = (rate << 44) | ((channels - 1) << 41) | ((bits - 1) << 36) | samples
+    info = struct.pack(">HH", 4096, 4096) + bytes(6) + packed.to_bytes(8, "big")
+    info += hashlib.md5(key.encode()).digest()
+    streaminfo = bytes([0]) + len(info).to_bytes(3, "big") + info
+    padding = hashlib.sha256(key.encode()).digest()
+    last = bytes([0x81]) + len(padding).to_bytes(3, "big") + padding
+    return b"fLaC" + streaminfo + last
 
 
 def _png(width: int, height: int, key: str) -> bytes:
@@ -535,6 +692,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.startup_delay:
         time.sleep(args.startup_delay)
     _wait_for_port(args.listen, args.port)
+    # Like ComfyUI's console, so tests can see it was captured.
+    print(f"To see the GUI go to: http://{args.listen}:{args.port}", flush=True)
     web.run_app(build_app(root, args_list), host=args.listen, port=args.port, print=None)
 
 

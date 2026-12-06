@@ -3,7 +3,7 @@
 One aiohttp server runs in a background thread. Each service lives under its own
 path prefix, and `FakeInternet.env()` gives the `.env` overrides that point
 Config at them. Tests add content (`hf_file`, `github_repo`, `manager_nodes`,
-`registry_node`) and read `requests` to see what the gateway sent.
+`registry_node`, `pypi_package`) and read `requests` to see what the gateway sent.
 
 Hugging Face downloads redirect to a "CDN" on a different host name
 (`localhost` instead of `127.0.0.1`), so tests can check that tokens are not
@@ -60,6 +60,30 @@ class GithubRepo:
 
 
 @dataclass
+class ReleaseAsset:
+    name: str
+    content: bytes
+    digest: bool = True
+    """List the asset's SHA-256 as GitHub does (`digest: "sha256:..."`)."""
+    corrupt: bool = False
+    """Serve different bytes than the listed SHA-256 (a tampered file)."""
+    cut_after: int | None = None
+    """Drop the connection after this many bytes, once (a broken download)."""
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.content).hexdigest()
+
+
+@dataclass
+class GithubRelease:
+    owner: str
+    name: str
+    tag: str
+    assets: dict[str, ReleaseAsset]
+
+
+@dataclass
 class RecordedRequest:
     method: str
     host: str
@@ -74,10 +98,19 @@ class FakeInternet:
     hf_token: str = "hf_fake_token"
     hf_files: dict[tuple[str, str], HfFile] = field(default_factory=dict)
     github: dict[tuple[str, str], GithubRepo] = field(default_factory=dict)
+    releases: dict[tuple[str, str], GithubRelease] = field(default_factory=dict)
     manager_node_map: dict[str, Any] = field(default_factory=dict)
     manager_node_list: dict[str, Any] = field(default_factory=lambda: {"custom_nodes": []})
     registry: dict[str, dict[str, Any]] = field(default_factory=dict)
+    pypi: set[str] = field(default_factory=set)
+    civitai_token: str = "civitai_fake_token"
+    civitai_models: dict[str, bytes] = field(default_factory=dict)
     requests: list[RecordedRequest] = field(default_factory=list)
+
+    def civitai_model(self, version_id: str, content: bytes) -> str:
+        """A Civitai model version that downloads only with CIVITAI_TOKEN; returns its URL."""
+        self.civitai_models[version_id] = content
+        return f"{self.url}/civitai/api/download/models/{version_id}"
 
     def env(self) -> dict[str, str]:
         return {
@@ -86,6 +119,8 @@ class FakeInternet:
             "CG_GITHUB_API_URL": f"{self.url}/github-api",
             "CG_MANAGER_DB_URL": f"{self.url}/manager",
             "CG_REGISTRY_URL": f"{self.url}/registry",
+            "CG_PYPI_URL": f"{self.url}/pypi-site",
+            "CG_CIVITAI_URL": f"{self.url}/civitai",
         }
 
     def hf_file(self, repo: str, path: str, content: bytes, **options: Any) -> HfFile:
@@ -104,6 +139,22 @@ class FakeInternet:
         self.github[(owner, name)] = repo
         return repo
 
+    def github_release(
+        self, owner: str, name: str, tag: str, assets: dict[str, bytes], **options: Any
+    ) -> GithubRelease:
+        """Publish the latest release; `options` apply to every asset (corrupt, cut_after, ...)."""
+        release = GithubRelease(
+            owner, name, tag, {n: ReleaseAsset(n, c, **options) for n, c in assets.items()}
+        )
+        self.releases[(owner, name)] = release
+        return release
+
+    def release_asset_url(self, release: GithubRelease, asset: str) -> str:
+        return (
+            f"{self.url}/github/{release.owner}/{release.name}/releases/download/"
+            f"{release.tag}/{asset}"
+        )
+
     def manager_nodes(self, repo_url: str, classes: list[str], *, title: str = "") -> None:
         """List a Node pack in ComfyUI-Manager's DB as providing `classes`."""
         self.manager_node_map[repo_url] = [classes, {"title_aux": title or repo_url}]
@@ -120,6 +171,10 @@ class FakeInternet:
 
     def registry_node(self, node_id: str, **info: Any) -> None:
         self.registry[node_id] = {"id": node_id, **info}
+
+    def pypi_package(self, *names: str) -> None:
+        """Publish packages on the fake PyPI (any other name is unknown there)."""
+        self.pypi.update(n.lower() for n in names)
 
     def requests_to(self, prefix: str) -> list[RecordedRequest]:
         return [r for r in self.requests if r.path.startswith(prefix)]
@@ -292,6 +347,14 @@ def build_app(net: FakeInternet) -> web.Application:
                 archive.writestr(f"{repo.name}-{repo.commit}/{path}", content)
         return web.Response(body=buffer.getvalue(), content_type="application/zip")
 
+    @routes.get("/github/{owner}/{repo}/raw/{ref}/{path:.+}")
+    async def github_raw(request: web.Request) -> web.Response:
+        repo = github_repo(request)
+        content = repo.files.get(request.match_info["path"])
+        if request.match_info["ref"] not in (repo.commit, "main") or content is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=content)
+
     @routes.get("/github-api/repos/{owner}/{repo}")
     async def github_info(request: web.Request) -> web.Response:
         repo = github_repo(request)
@@ -321,6 +384,72 @@ def build_app(net: FakeInternet) -> web.Application:
             }
         )
 
+    def github_release(request: web.Request) -> GithubRelease:
+        release = net.releases.get((request.match_info["owner"], request.match_info["repo"]))
+        if release is None:
+            raise web.HTTPNotFound()
+        return release
+
+    @routes.get("/github-api/repos/{owner}/{repo}/releases/latest")
+    async def latest_release(request: web.Request) -> web.Response:
+        release = github_release(request)
+        return web.json_response(
+            {
+                "tag_name": release.tag,
+                "html_url": f"https://github.com/{release.owner}/{release.name}/releases/tag/"
+                f"{release.tag}",
+                "assets": [
+                    {
+                        "name": asset.name,
+                        "size": len(asset.content),
+                        "digest": f"sha256:{asset.sha256}" if asset.digest else None,
+                        "browser_download_url": net.release_asset_url(release, asset.name),
+                    }
+                    for asset in release.assets.values()
+                ],
+            }
+        )
+
+    @routes.get("/github/{owner}/{repo}/releases/download/{tag}/{asset}")
+    async def release_download(request: web.Request) -> web.StreamResponse:
+        release = github_release(request)
+        asset = release.assets.get(request.match_info["asset"])
+        if asset is None or request.match_info["tag"] != release.tag:
+            raise web.HTTPNotFound()
+        content = bytes(b ^ 0xFF for b in asset.content) if asset.corrupt else asset.content
+        response, body = await ranged(request, content)
+        if asset.cut_after is not None and 0 < asset.cut_after - response_start(response) < len(
+            body
+        ):
+            await response.write(body[: asset.cut_after - response_start(response)])
+            asset.cut_after = None
+            assert request.transport is not None
+            request.transport.close()
+            return response
+        await response.write(body)
+        await response.write_eof()
+        return response
+
+    def response_start(response: web.StreamResponse) -> int:
+        content_range = response.headers.get("Content-Range", "bytes 0-")
+        return int(content_range.removeprefix("bytes ").split("-")[0])
+
+    async def ranged(request: web.Request, content: bytes) -> tuple[web.StreamResponse, bytes]:
+        """Start a 200 or 206 reply for the requested byte range of `content`."""
+        start, end, status = 0, len(content) - 1, 200
+        range_header = request.headers.get("Range")
+        if range_header and range_header.startswith("bytes="):
+            first, _, last = range_header[6:].partition("-")
+            start, status = int(first or 0), 206
+            end = int(last) if last else end
+        body = content[start : end + 1]
+        headers = {"Content-Length": str(len(body)), "Accept-Ranges": "bytes"}
+        if status == 206:
+            headers["Content-Range"] = f"bytes {start}-{end}/{len(content)}"
+        response = web.StreamResponse(status=status, headers=headers)
+        await response.prepare(request)
+        return response, body
+
     # ComfyUI-Manager DB
 
     @routes.get("/manager/extension-node-map.json")
@@ -346,6 +475,26 @@ def build_app(net: FakeInternet) -> web.Application:
         if node is None:
             raise web.HTTPNotFound()
         return web.json_response(node.get("versions", []))
+
+    # PyPI
+
+    @routes.get("/pypi-site/pypi/{name}/json")
+    async def pypi_project(request: web.Request) -> web.Response:
+        name = request.match_info["name"].lower()
+        if name not in net.pypi:
+            raise web.HTTPNotFound()
+        return web.json_response({"info": {"name": name}, "releases": {"1.0": []}})
+
+    # Civitai
+
+    @routes.get("/civitai/api/download/models/{version}")
+    async def civitai_download(request: web.Request) -> web.Response:
+        content = net.civitai_models.get(request.match_info["version"])
+        if content is None:
+            raise web.HTTPNotFound()
+        if request.headers.get("Authorization") != f"Bearer {net.civitai_token}":
+            raise web.HTTPUnauthorized()
+        return web.Response(body=content, content_type="application/octet-stream")
 
     app = web.Application(middlewares=[record])
     app.add_routes(routes)

@@ -1,0 +1,939 @@
+{
+ "_note": "comfy-gateway's bundled Catalog, seeded from IV Studio's models.json. filename: the name a workflow uses; dest: the ComfyUI models folder (and subfolder) it goes to; alt: other file names that count as the same model; accept: case-insensitive patterns on file names that count as another version of it; gated: the licence page to accept before downloading.",
+ "models": [
+  {
+   "filename": "flux-2-klein-4b.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/diffusion_models/flux-2-klein-4b.safetensors",
+   "size": 7751105712,
+   "sha256": "ec3d4e733a771f61c052fb4856c48b336c55eaf2c65487c2a1faeb9bbda7a343",
+   "label": "FLUX.2 Klein 4B (distilled), curated Template flux2-klein-txt2img",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen_3_4b.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/text_encoders/qwen_3_4b.safetensors",
+   "size": 8044982048,
+   "sha256": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
+   "label": "Qwen3 4B text encoder (FLUX.2 Klein 4B, Z-Image), curated Template flux2-klein-txt2img",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "wan2.2_ti2v_5B_fp16.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+   "size": 9999658848,
+   "sha256": "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e",
+   "label": "Wan 2.2 TI2V 5B, curated Template wan-i2v",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "wan2.2_vae.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+   "size": 1409400960,
+   "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156",
+   "label": "Wan 2.2 VAE (TI2V 5B), curated Template wan-i2v",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+   "dest": "diffusion_models/Minimax H3",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/54472221d27c695fca9621b0c3ed52f06c4af707/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+   "size": 20970379616,
+   "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a",
+   "accept": [
+    "fl2va"
+   ],
+   "label": "MiniMax H3 fl2va (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+   "dest": "diffusion_models/Minimax H3",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/54472221d27c695fca9621b0c3ed52f06c4af707/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+   "size": 20970379616,
+   "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+   "accept": [
+    "ref2va"
+   ],
+   "label": "MiniMax H3 ref2va (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen3vl_32b_minimax_h3_int4_convrot.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Merserk/MiniMax-H3-INT4-ConvRot/resolve/3c167bc916cab6cf3b85b9e3769952757ebb2e5d/qwen3vl_32b_minimax_h3_int4_convrot.safetensors",
+   "size": 14952506624,
+   "sha256": "4389571ab5db4180bcae33d13d07855319530f60a85ab0f1061379401a8ef66c",
+   "accept": [
+    "^qwen3vl_32b_minimax_h3_"
+   ],
+   "label": "Qwen3-VL 32B text encoder (int4)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/54472221d27c695fca9621b0c3ed52f06c4af707/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+   "size": 2811065184,
+   "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+   "accept": [
+    "^minimax_h3_video_vae"
+   ],
+   "label": "Video VAE (int8)",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "minimax_h3_audio_vae_fp32.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/54472221d27c695fca9621b0c3ed52f06c4af707/vae/minimax_h3_audio_vae_fp32.safetensors",
+   "size": 605254808,
+   "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+   "accept": [
+    "^minimax_h3_audio_vae"
+   ],
+   "label": "Audio VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+   "dest": "loras/MiniMax H3/Turbo",
+   "url": "https://huggingface.co/Kijai/MiniMax-H3-experimental/resolve/c2e7b89b1800123c49a0f620a1932c01d8952256/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+   "size": 366647000,
+   "sha256": "ddfdd94f4c9a0f32bf3649bb8e98ca20db572e4db6bcd9cca546a5b33ea32d11",
+   "accept": [
+    "DMAD.*4step"
+   ],
+   "label": "DMAD 4-step turbo LoRA",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors",
+   "dest": "latent_upscale_models",
+   "url": "https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler/resolve/85a0187096046badc0a71ab6bd6be182ab06c0f4/minimax_h3_latent_upscaler_3d_conv_v1/minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors",
+   "size": 690592672,
+   "sha256": "043e5a48e161610ef6c3ea974645220354d06fa618abca15f76d084812eb55c2",
+   "accept": [
+    "^minimax_h3_latent_upscaler"
+   ],
+   "label": "3D latent upscaler",
+   "loader": "MinimaxH3LatentUpscaler3D.model_name"
+  },
+  {
+   "filename": "z_image_turbo_int8_convrot.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+   "size": 6201001296,
+   "sha256": "be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635",
+   "alt": [
+    "z_image_turbo_bf16.safetensors",
+    "Z Image Turbo_Turbo.safetensors"
+   ],
+   "label": "Z-Image Turbo (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen_3_4b_fp8_mixed.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+   "size": 5631994051,
+   "sha256": "72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15",
+   "alt": [
+    "qwen_3_4b.safetensors"
+   ],
+   "label": "Z-Image text encoder (Qwen3 4B fp8)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "ae.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors",
+   "size": 335304388,
+   "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+   "label": "Z-Image VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "minimax_h3_image_pruned_int8_convrot.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image/resolve/0bb149f51e3156ed4b90dd45d5620346bfe1df8f/diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+   "size": 20979314802,
+   "sha256": "83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622",
+   "alt": [
+    "minimax_h3_image_pruned_w4a8.safetensors",
+    "minimax_h3_image_pruned_bf16.safetensors"
+   ],
+   "label": "MiniMax H3 Image (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "minimax_h3_image_vae_fp16.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image/resolve/0bb149f51e3156ed4b90dd45d5620346bfe1df8f/vae/minimax_h3_image_vae_fp16.safetensors",
+   "size": 1168505312,
+   "sha256": "d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af",
+   "label": "MiniMax H3 Image VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "qwen-image-2.1-qma-camera-angles.safetensors",
+   "dest": "loras/Qwen 2.1",
+   "url": "https://huggingface.co/gribbliest/qwen-image-2.1-qma-camera-angles/resolve/13007eec2648c09529e930164c2ccc9c8c12428c/qwen-image-2.1-qma-camera-angles.safetensors",
+   "size": 318820224,
+   "sha256": "ad2c20e0e103b6ad3ffffc56ab4e89c0822263c488aa4dd70e7e03091ff37b8d",
+   "label": "QMA camera angles LoRA (Qwen Image 2.1, Apache-2.0)",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "taeh3.safetensors",
+   "dest": "vae_approx",
+   "url": "https://huggingface.co/Kijai/MiniMax-H3-TAE/resolve/a213ac8bf2f148b4f32372279a7f207846978900/vae_approx/taeh3.safetensors",
+   "size": 9791388,
+   "sha256": "f0f60fa072089997f817402098c2fd90777cb2660dd79cf5df42fc1e3e08e527",
+   "label": "H3 live preview decoder (Kijai's TAEH3, Apache-2.0)",
+   "loader": "ModelPreviewOverrideKJ.tiny_vae"
+  },
+  {
+   "filename": "face_yolov8m.pt",
+   "dest": "ultralytics/bbox",
+   "url": "https://huggingface.co/Bingsu/adetailer/resolve/53cc19de382014514d9d4038601d261a7faa9b7b/face_yolov8m.pt",
+   "size": 52026019,
+   "sha256": "717923c19b3f4bbf5250b728f1fa6b2cb72a33aed1d236ea9caf0e21ad943e5f",
+   "label": "Face finder for Refine faces (Bingsu's ADetailer face_yolov8m, a YOLOv8 model)",
+   "loader": "H3FaceTrackCrop.detector"
+  },
+  {
+   "filename": "minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/1a4a150fc6707329409eb52e5d75a0e987ac1928/minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+   "size": 1956193000,
+   "sha256": "6a56f41ab4229c9dd845b9501bbd475ee57e112d846cf2e819d534a1ae928c5a",
+   "label": "H3 ref2v turbo LoRA, 8 steps at 768p (lightx2v), for Refine faces",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "sam3.1_multiplex_fp16.safetensors",
+   "dest": "checkpoints",
+   "url": "https://huggingface.co/Comfy-Org/sam3.1/resolve/7bb8374780a725b4353ed31f3a9395c9742b5621/checkpoints/sam3.1_multiplex_fp16.safetensors",
+   "size": 1745546848,
+   "sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03",
+   "label": "SAM 3.1 (tracks people and objects)",
+   "loader": "CheckpointLoaderSimple.ckpt_name"
+  },
+  {
+   "filename": "qwen3vl_8b_int8_convrot.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/02f0d3eefb59528799653d16735818801177ef1f/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+   "size": 9350798360,
+   "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+   "alt": [
+    "qwen3vl_4b_fp8_scaled.safetensors"
+   ],
+   "label": "Qwen3-VL 8B describer (writes Replace's prompts)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "minimax_music3_dit_fp16.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-Music-3/resolve/9e364ccd290a401561091fb441ed19cd7de92550/diffusion_models/minimax_music3_dit_fp16.safetensors",
+   "size": 4914197682,
+   "sha256": "45494a2b6b69af115902ff28eaf54118d19067aa54da01000f3e3efce7ba0e34",
+   "alt": [
+    "minimax_music3_dit_int8_convrot.safetensors",
+    "minimax_music3_dit_fp32.safetensors"
+   ],
+   "label": "MiniMax Music 3 DiT (fp16)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-Music-3/resolve/9e364ccd290a401561091fb441ed19cd7de92550/text_encoders/minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+   "size": 9196611886,
+   "sha256": "010b7416d2336a08c711bc22ee65849c9623069ddb7d89bec011a75699e52014",
+   "alt": [
+    "minimax_music3_text_encoder_pruned_bf16.safetensors",
+    "minimax_music3_text_encoder_bf16.safetensors"
+   ],
+   "label": "MiniMax Music 3 text encoder (int8)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "minimax_music3_dav.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-Music-3/resolve/9e364ccd290a401561091fb441ed19cd7de92550/vae/minimax_music3_dav.safetensors",
+   "size": 216696128,
+   "sha256": "2a32155b769be01445fcc2a8663b910fc9e1751e18dc1c3ec528064512d9ef0c",
+   "label": "MiniMax Music 3 audio VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "ace_step_1.5_turbo_aio.safetensors",
+   "dest": "checkpoints",
+   "url": "https://huggingface.co/Comfy-Org/ACE-Step-1.5/resolve/371bb1680f8c88d8c1083f6ffb6330d3d55bff76/checkpoints/ace_step_1.5_turbo_aio.safetensors",
+   "size": 10025478736,
+   "sha256": "67b0f43aa5c51c840bd0228e6a935d8ff416ec87e5df2fc0637da17a561252bc",
+   "alt": [
+    "ace_step_1.5_turbo_aio_ace_step_1.5_turbo_aio.safetensors"
+   ],
+   "label": "ACE-Step 1.5 Turbo (all-in-one)",
+   "loader": "CheckpointLoaderSimple.ckpt_name"
+  },
+  {
+   "filename": "viggle_remake_swap_pruned_int8_convrot.safetensors",
+   "dest": "diffusion_models/Viggle Remake",
+   "url": "https://huggingface.co/Viggle/Viggle-Remake/resolve/21665fa7a1e038e0a5312fb15f37b18d0f06f117/int8/viggle_remake_swap_pruned_int8_convrot.safetensors",
+   "size": 20970379616,
+   "sha256": "7ba8cf79f8f09944f743f99b69d85300a70a4bc9493156cb1fff3a68a9716a47",
+   "label": "Viggle Remake swap (int8, MiniMax H3 licence)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "viggle_remake_edit_pruned_int8_convrot.safetensors",
+   "dest": "diffusion_models/Viggle Remake",
+   "url": "https://huggingface.co/Viggle/Viggle-Remake/resolve/21665fa7a1e038e0a5312fb15f37b18d0f06f117/int8/viggle_remake_edit_pruned_int8_convrot.safetensors",
+   "size": 20970379616,
+   "sha256": "ff13b0b61d1e0e702e21de6a2bbc284b9e0006a31f3cd047daec303dab6b3155",
+   "label": "Viggle Remake edit (int8, MiniMax H3 licence)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "sd_xl_base_1.0.safetensors",
+   "dest": "checkpoints/SDXL",
+   "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/462165984030d82259a11f4367a4eed129e94a7b/sd_xl_base_1.0.safetensors",
+   "size": 6938078334,
+   "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b",
+   "label": "SDXL base 1.0 (CreativeML Open RAIL++-M)",
+   "loader": "CheckpointLoaderSimple.ckpt_name"
+  },
+  {
+   "filename": "stable_audio_3_medium.safetensors",
+   "dest": "checkpoints",
+   "url": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/75aad8836271cb5a5123fb58304fae5d3bb4b0f9/checkpoints/stable_audio_3_medium.safetensors",
+   "size": 9222116660,
+   "sha256": "48d9c65e290e7bcd5194e0633bfc2424a59ee9683f5c2d58762d997b7d8ce0b5",
+   "label": "Stable Audio 3 (medium)",
+   "loader": "CheckpointLoaderSimple.ckpt_name"
+  },
+  {
+   "filename": "t5gemma_b_b_ul2.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/75aad8836271cb5a5123fb58304fae5d3bb4b0f9/text_encoders/t5gemma_b_b_ul2.safetensors",
+   "size": 1187264003,
+   "sha256": "1e1eba25be8872edb0d3c6335c6658fd6388e7b14b60da6e454e404cfcd8150e",
+   "label": "Stable Audio 3 text encoder (T5Gemma)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit/resolve/f68ace85e60b4a02a323e394253731947657b7d2/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+   "size": 20430698424,
+   "sha256": "318568f61951ab9da21100c7b896e3c1da67f0d2efad6421545e022cfaa2b2b4",
+   "label": "Qwen Image Edit 2509 (fp8, for Relight)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+   "size": 9384670680,
+   "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
+   "alt": [
+    "qwen_2.5_vl_7b.safetensors"
+   ],
+   "label": "Qwen 2.5 VL 7B text encoder (Relight)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "qwen_image_vae.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors",
+   "size": 253806246,
+   "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+   "label": "Qwen Image VAE (Relight)",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/d468c534b360e0754c6bf9e38ed49e1e09cd2e2a/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+   "size": 849608296,
+   "sha256": "2a32ce938ec71db2b49a817b4844ae86995569518dea56ee0ddc209cbe8e1377",
+   "label": "Qwen Image Edit 2509 Lightning 4-step LoRA",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "Qwen-Image-Edit-2509-Relight.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit/resolve/f68ace85e60b4a02a323e394253731947657b7d2/split_files/loras/Qwen-Image-Edit-2509-Relight.safetensors",
+   "size": 236117032,
+   "sha256": "2a11c2b74ce0965abf35a8c8db52305072e970a689ca904b5a5b5a94d0aab86c",
+   "label": "Qwen Image Edit 2509 Relight LoRA",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "birefnet.safetensors",
+   "dest": "background_removal",
+   "url": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/884af709e9b795d89dafbf97f29c8d6a2386f5c6/background_removal/birefnet.safetensors",
+   "size": 444473596,
+   "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+   "label": "BiRefNet (background removal)",
+   "loader": "LoadBackgroundRemovalModel.bg_removal_name"
+  },
+  {
+   "filename": "moge_2_vitl_normal_fp16.safetensors",
+   "dest": "geometry_estimation",
+   "url": "https://huggingface.co/Comfy-Org/MoGe/resolve/1484985258ba7ef45c314144fcf0e90924ffbf44/geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+   "size": 661859924,
+   "sha256": "cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
+   "label": "MoGe-2 (depth maps)",
+   "loader": "LoadMoGeModel.model_name"
+  },
+  {
+   "filename": "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/49b093a39c19169a8a81721dcc541e07e945232f/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+   "size": 21504034224,
+   "sha256": "c4279eeff115cbeaca494bd2183e7d768c38fe85a184dc6afbb7159157c44334",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5",
+   "label": "LTX-2.5 22B distilled (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/49b093a39c19169a8a81721dcc541e07e945232f/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+   "size": 15372969374,
+   "sha256": "6ce688a0aa98a5fa36a9f1e6c3f42152a498cc2b53ee8c15674c64244f91487f",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5",
+   "label": "LTX-2.5 text encoder (Gemma 4 12B, int8)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "ltx-2.5-video-vae-bf16.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/49b093a39c19169a8a81721dcc541e07e945232f/vae/ltx-2.5-video-vae-bf16.safetensors",
+   "size": 1472223346,
+   "sha256": "847e14ca7f3355debca0cea4eaa24ac0fbcdf0061da054ac89ca638a869ddba3",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5",
+   "label": "LTX-2.5 video VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "ltx-2.5-audio-vae-bf16.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/49b093a39c19169a8a81721dcc541e07e945232f/vae/ltx-2.5-audio-vae-bf16.safetensors",
+   "size": 364866540,
+   "sha256": "c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5",
+   "label": "LTX-2.5 audio VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+   "dest": "latent_upscale_models",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/49b093a39c19169a8a81721dcc541e07e945232f/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+   "size": 995778752,
+   "sha256": "eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5",
+   "label": "LTX-2.5 latent upscaler (2x), for finishing LTX 2.5 shots",
+   "loader": "LatentUpscaleModelLoader.model_name"
+  },
+  {
+   "filename": "ltx-2.3-22b-ic-lora-dubit-0.9.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt/resolve/cc18226c909e87aa8a1a079896ad46a4ec01e4d1/ltx-2.3-22b-ic-lora-dubit-0.9.safetensors",
+   "size": 2466665072,
+   "sha256": "fc415b12cb639e78511bc264f85080c2f7b188e334c1d9fade76b310e2bc419c",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt",
+   "label": "LTX IC-LoRA: DubIt (Dub)",
+   "loader": "LTXICLoRALoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "wan2.1_i2v_480p_14B_fp8_scaled.safetensors",
+   "dest": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/123acf1cc74bccbb9bfff8ac1ee72edc08c2341d/split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors",
+   "size": 16401356938,
+   "sha256": "b2de21b99b2e72cb0ff15253b07e926f26e7cf1b7e229efc32f94ad1f1ed9395",
+   "label": "Wan 2.1 image-to-video 14B (fp8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/123acf1cc74bccbb9bfff8ac1ee72edc08c2341d/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "size": 6735906897,
+   "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+   "label": "Wan text encoder (UMT5 XXL, fp8)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "clip_vision_h.safetensors",
+   "dest": "clip_vision",
+   "url": "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/123acf1cc74bccbb9bfff8ac1ee72edc08c2341d/split_files/clip_vision/clip_vision_h.safetensors",
+   "size": 1264219396,
+   "sha256": "64a7ef761bfccbadbaa3da77366aac4185a6c58fa5de5f589b42a65bcc21f161",
+   "label": "CLIP Vision H (Wan)",
+   "loader": "CLIPVisionLoader.clip_name"
+  },
+  {
+   "filename": "wan_2.1_vae.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/Wan-2.1/resolve/123acf1cc74bccbb9bfff8ac1ee72edc08c2341d/split_files/vae/wan_2.1_vae.safetensors",
+   "size": 253815318,
+   "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+   "label": "Wan 2.1 VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Kijai/WanVideo_comfy/resolve/8260d429d19fd7a72304cad059160b95d843913f/Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+   "size": 738005744,
+   "sha256": "85c4a61c30e0497aa44b91d93a893b624708461a56fe5485183b28fa07e2dfb3",
+   "label": "Wan 2.1 step-distill LoRA (fast Effects)",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "cakeify_16_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Cakeify/resolve/01167db8cb4dad20a4c1d07fd1b9210cf581bff7/cakeify_16_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "4078cd32c45ad6f0206b87bd8de7e25700bd8419b9c0e0267bb828aec7eb6bf1",
+   "label": "Effect LoRA: Cakeify",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "angry_face_5_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/angry-face/resolve/34b2d3ff5d32204c0966e6d11aa67f660390b43e/angry_face_5_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "5c1345180ed79eadd88b2b95a9b5da9b782568c1f21d9bd310f63a3321084ac1",
+   "label": "Effect LoRA: Angry face",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "crying_20_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/crying/resolve/732fb4ac9c9823061c5dd275dceaed9bbc0c44c9/crying_20_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "644eb73f513d66d37789f6910c8f04de1f3a2cbea40defc8c63d1f4ffed842c7",
+   "label": "Effect LoRA: Crying",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "laughing_15_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Laughing/resolve/bdd8ff128de62ee33640554c6250d2d4bccd0607/laughing_15_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "5c22fa4ea852a10ccd167955e60436486626e2d2effd55f4a1f8e7547348e62f",
+   "label": "Effect LoRA: Laughing",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "puppy_50_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Puppy/resolve/24e1d6f9bab4bab7ef4e539ff7730ae03ed01464/puppy_50_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "79b8b7d153610036a027725a8564d18f59cd975e9a51cd3cdb2a43e21e5dfa61",
+   "label": "Effect LoRA: Surrounded by puppies",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "wan21_penqi_000003500.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/lvfengchun/wan21_i2v_boiling_point/resolve/ebe2279309ab7deb24374786c8f12cd204f48629/wan21_penqi_000003500.safetensors",
+   "size": 359258120,
+   "sha256": "19756a95e0f101addd9a57166f13f4b0ffa842fc5762daa444e1a550c4b99919",
+   "label": "Effect LoRA: Steam from nose and ears",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "money_000003000.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/joyfox/WAN2.1-I2V-480P-Falling_US_dollars/resolve/24e9bff12c43ac4924051d38563c7732f0894b18/money_000003000.safetensors",
+   "size": 359258168,
+   "sha256": "b5c5c9b1158d602b5b5e32875acc6021292728fde8147c8c9a3938415aa9887e",
+   "label": "Effect LoRA: Money rain",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "crush_20_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Crush/resolve/1fc27c908c3e631664b157454a0a185213c6688e/crush_20_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "c2d67e9600edbd0be40febcdb262a0fe145a5962767ac23c644c4a42df2e4ec3",
+   "label": "Effect LoRA: Hydraulic press",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "deflate_20_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Deflate/resolve/ff78a3a46e3bd9f028e50e6d79fbd7649a3036fc/deflate_20_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "7bb4107dea9966b3533613fb3bc625d8b6bfa7cbf68985f37a33c04aebe53e46",
+   "label": "Effect LoRA: Deflate",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "electrify_50_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Electrify/resolve/73ca236b150e305913878c72a4c13f7e73edd6de/electrify_50_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "7fb8712b03377c5f8d7eace7332c2afec3252cc14f86a6ccd24ae06676588e4b",
+   "label": "Effect LoRA: Electrify",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "explode_30_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Explode/resolve/bf9da953b780d86d966e4b67d1084fb252367b4c/explode_30_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "040dfee5d106acd4e027b6a493b2f228cef2adf090c23fb2040ff6ce016eccc5",
+   "label": "Effect LoRA: Explode",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "inflate_20_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Inflate/resolve/18bfff8b5b38af3ebb25d00c2a1b4fdee89eb4e4/inflate_20_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "978f493aec4b98ed910abfb9963522d05092c264c69182e5462514cee043eb96",
+   "label": "Effect LoRA: Inflate",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "rotate_20_epochs.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Rotate/resolve/a3f0ef060a4c7405b4a49b859f2f40e9bfb85e76/rotate_20_epochs.safetensors",
+   "size": 359257680,
+   "sha256": "43ce56166b6941eb0037fd7a7675885a221e8cfd53486c4d923b3464f1db1560",
+   "label": "Effect LoRA: Rotate 360°",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "squish_18.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Squish/resolve/1e0810850eac92c9a43cd7c7332df321f0d5bcc9/squish_18.safetensors",
+   "size": 359257680,
+   "sha256": "c2195da8077b02674775929e94b43caa30dc069ed74b1818a2e2adf8fe559cf7",
+   "label": "Effect LoRA: Squish",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "360_Orbit.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/360-Orbit/resolve/f22f9e46069d752dd0ab7a54c056de4113eedd82/360_Orbit.safetensors",
+   "size": 359257680,
+   "sha256": "5a99f1fd2db47344211fe6836a8664cfd5f053d03647b67c981cf163d65ffa82",
+   "label": "Effect LoRA: 360° orbit",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "Arc_shot.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Arc_shot/resolve/6b932e0290cb9a811e789f4d1e0ffa3aa64ec796/Arc_shot.safetensors",
+   "size": 359257680,
+   "sha256": "d2b378c704e4a5239be6405d085bb7d2518fe7d332999d472def91cff772e8bb",
+   "label": "Effect LoRA: Arc shot",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "Wan21_I2V_rotation_000003750.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/joyfox/Wan2.1-BulletTime-LoRA/resolve/1a9eafb475b7c72db8caa66e8112d27fd4cbedee/Wan21_I2V_rotation_000003750.safetensors",
+   "size": 359258136,
+   "sha256": "f57e89047a740d4d706f22823f1e1eb2f9d74fc93856a9beeb9c2f8ba290b1a1",
+   "label": "Effect LoRA: Bullet time",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "car_chase.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Car-chase/resolve/93b9df5cd86aefe65f79d6d1a449bbe05229a9cd/car_chase.safetensors",
+   "size": 359257680,
+   "sha256": "169fd04f2c4025e1a65f4cb7253ecc2808d03432d75d4768f50f5950006534c4",
+   "label": "Effect LoRA: Car chase",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "crane_down.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Crane-down/resolve/b1580b51de6e1240d9393b11ed2f9cb61bc2983a/crane_down.safetensors",
+   "size": 359257680,
+   "sha256": "3fb8cbd8f042c66e490d37ad1e5335b9893f406894ec41c5f519a7a990ee4b64",
+   "label": "Effect LoRA: Crane down",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "crane_overhead.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Crane_over_the_head/resolve/c76778e53ceae4ac7e99441002011d7bce9b808a/crane_overhead.safetensors",
+   "size": 359257680,
+   "sha256": "971fd1fdd159f31928fe67f57fac6274cc9c86644697d9045670cec7d5fc76f7",
+   "label": "Effect LoRA: Crane over the head",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "crane_up.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Crane_up/resolve/e3484eeca891aae176889e361ce3672a5c1dba51/crane_up.safetensors",
+   "size": 359257680,
+   "sha256": "78c048652e034ffc6115e08feac8b2c84191715f9b2e6312f3180f8dcb75a69d",
+   "label": "Effect LoRA: Crane up",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "crash_zoom_in.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Crash-zoom-in/resolve/96f8f59bfca64313ad16d7753e78a6b0bda67941/crash_zoom_in.safetensors",
+   "size": 359257680,
+   "sha256": "bcc26f0e2ae5f1d2fbe08e8278c2a89c7ef0c0ff7f595ebecc7f4602a92ffdd8",
+   "label": "Effect LoRA: Crash zoom in",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "wan_21_i2v_dolly_zoom.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/ostris/wan21_i2v_dolly_zoom_lora/resolve/c13666e37a8a010eb200e4569f111d81ed2b26ea/wan_21_i2v_dolly_zoom.safetensors",
+   "size": 359258120,
+   "sha256": "5980c83c32ec0dbfe7e6e8262318031c468cc032f5fcc8fedba578ee82c208f6",
+   "label": "Effect LoRA: Dolly zoom",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "Hero_run.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Remade-AI/Hero-run/resolve/d0379216ec59a85d3986d78559da11c18b06b02f/Hero_run.safetensors",
+   "size": 359257680,
+   "sha256": "f08deffaed3ac8eb34cb2bf36848737607b1c11b27d65a2244de706cfe27f0bb",
+   "label": "Effect LoRA: Hero run",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "ltx2.3-transition.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/joyfox/LTX-2.3-Transition-LORA/resolve/685118b10fdc2aea63b47bbc6c395fe8c602db53/ltx2.3-transition.safetensors",
+   "size": 390229424,
+   "sha256": "ba420d6fefafced8e317e2d6ff951b312b52f534377d016b491877a00b830d33",
+   "label": "LTX transition LoRA",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR/resolve/c7578ebddb54f4210e534e4d8cad698a5a520692/ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors",
+   "size": 1308787472,
+   "sha256": "0b39eac09672c18d0d10f401d5e71a68a73225f1169df826b092b7e5ef489675",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR",
+   "label": "LTX IC-LoRA: SDR to HDR",
+   "loader": "LTXICLoRALoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors",
+   "dest": "embeddings",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR/resolve/c7578ebddb54f4210e534e4d8cad698a5a520692/ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors",
+   "size": 12614165,
+   "sha256": "63c03987a1984f6d4b3d3440c15deee66b0310c01950496329f983f5dc8c88bd",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR",
+   "label": "LTX SDR to HDR scene embeddings",
+   "loader": "LTXVLoadConditioning.file_name"
+  },
+  {
+   "filename": "film_net_fp16.safetensors",
+   "dest": "frame_interpolation",
+   "url": "https://huggingface.co/Comfy-Org/Frame-Interpolation/resolve/aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc/frame_interpolation/film_net_fp16.safetensors",
+   "size": 68882302,
+   "sha256": "f226e51375dc839d4b40e5c3d63da560dd1ea1c962364ec78f5adf2d05db05c0",
+   "label": "FILM frame interpolation",
+   "loader": "FrameInterpolationModelLoader.model_name"
+  },
+  {
+   "filename": "ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Clean-Plate/resolve/5cdacad3ee33574ecb11120b873dec320de79b37/ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors",
+   "size": 327318439,
+   "sha256": "27f4f7ba552d3bf7273dd817291123a5934f17e7698ca9cd8945b079a5358393",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Clean-Plate",
+   "label": "LTX IC-LoRA: Clean plate",
+   "loader": "LTXICLoRALoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "ltx-2.5-22b-ic-lora-day-to-night-0.9.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Day-To-Night/resolve/16a69fe6c88de9e349246789d0c18803560881f5/ltx-2.5-22b-ic-lora-day-to-night-0.9.safetensors",
+   "size": 327318440,
+   "sha256": "2212838ea446628a07eddb57734427b2150e9cf159b19360cda28365a30b275b",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Day-To-Night",
+   "label": "LTX IC-LoRA: Day to night",
+   "loader": "LTXICLoRALoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "ltx-2.5-22b-ic-lora-water-simulation-0.9.safetensors",
+   "dest": "loras",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Water-Simulation/resolve/7a458d0c206d6f80ee7bae2f46e21e959f6fc42e/ltx-2.5-22b-ic-lora-water-simulation-0.9.safetensors",
+   "size": 906080568,
+   "sha256": "58c244d24a4381858749e66fae9fd1b91aec6b546f83f3f81a7a10b4934a7857",
+   "gated": "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Water-Simulation",
+   "label": "LTX IC-LoRA: Water simulation",
+   "loader": "LTXICLoRALoaderModelOnly.lora_name"
+  },
+  {
+   "filename": "flux-2-klein-9b-fp8.safetensors",
+   "dest": "diffusion_models/Flux 2",
+   "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8/resolve/902d9d510b51533e07729f19211414a3648b77d2/flux-2-klein-9b-fp8.safetensors",
+   "size": 9433061528,
+   "accept": [
+    "^flux-?2[-_]klein[-_]9b"
+   ],
+   "gated": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8",
+   "label": "Flux.2 Klein 9B (fp8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen_3_8b_fp8mixed.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-9B/resolve/1138ce884c8e977cdacacbe779784fec4426bb3f/split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors",
+   "size": 8664848742,
+   "sha256": "abad16806e0cbabc54e0325d6565847443fe396d5f0be38bb3cd3fe75a1201d6",
+   "alt": [
+    "qwen_3_8b.safetensors"
+   ],
+   "label": "Flux.2 Klein text encoder (Qwen 3 8B fp8)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "flux2-vae.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-9B/resolve/1138ce884c8e977cdacacbe779784fec4426bb3f/split_files/vae/flux2-vae.safetensors",
+   "size": 336211292,
+   "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+   "label": "Flux.2 VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "flux3-image-klein-int8-convrot.safetensors",
+   "dest": "diffusion_models/Flux 3",
+   "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/resolve/9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+   "size": 5827874779,
+   "accept": [
+    "^flux3[-_]image[-_]klein"
+   ],
+   "gated": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy",
+   "label": "Flux 3 Klein (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen3vl_4b_int8_convrot.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/Krea-2/resolve/588feaf955b08b9ac4723eeb751752ab045dba71/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+   "size": 4858559240,
+   "sha256": "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c",
+   "alt": [
+    "qwen3vl_4b_fp8_scaled.safetensors"
+   ],
+   "label": "Qwen3-VL 4B text encoder (Flux 3 Klein, Krea 2)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "krea2_turbo_int8_convrot.safetensors",
+   "dest": "diffusion_models/Krea 2",
+   "url": "https://huggingface.co/Comfy-Org/Krea-2/resolve/588feaf955b08b9ac4723eeb751752ab045dba71/diffusion_models/krea2_turbo_int8_convrot.safetensors",
+   "size": 13492686496,
+   "sha256": "8e4eeda70dd5037ab1ba2bef6b417f9f901e26093117cf397f741fc1fdaaf3f1",
+   "accept": [
+    "^krea2"
+   ],
+   "label": "Krea 2 Turbo (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "moss_image_sft_int8_convrot.safetensors",
+   "dest": "diffusion_models/moss",
+   "url": "https://huggingface.co/Comfy-Org/MOSS-Image/resolve/2929efe3cdd506c0a430bcfca70a9a8d805cc095/diffusion_models/moss_image_sft_int8_convrot.safetensors",
+   "size": 5413698958,
+   "sha256": "b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f",
+   "accept": [
+    "^moss[-_]image"
+   ],
+   "label": "Moss Image (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen3.5_9b_w4a8_gptq.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/MOSS-Image/resolve/2929efe3cdd506c0a430bcfca70a9a8d805cc095/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+   "size": 7343591088,
+   "sha256": "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c",
+   "alt": [
+    "qwen3.5_9b_uncensored_int8_convrot.safetensors",
+    "qwen3.5_9b_int8_convrot.safetensors"
+   ],
+   "label": "Moss text encoder (Qwen 3.5 9B w4a8)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "flux2-vae_small.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/MOSS-Image/resolve/2929efe3cdd506c0a430bcfca70a9a8d805cc095/vae/flux2-vae_small.safetensors",
+   "size": 249521340,
+   "sha256": "d8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b",
+   "alt": [
+    "flux2-vae.safetensors"
+   ],
+   "label": "Moss VAE (Flux.2 small)",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "qwen_image_2.1_int8_convrot.safetensors",
+   "dest": "diffusion_models/Qwen",
+   "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+   "size": 7256783064,
+   "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+   "accept": [
+    "^qwen[-_]image[-_]2\\.1(?!.*vae)"
+   ],
+   "label": "Qwen Image 2.1 (int8)",
+   "loader": "UNETLoader.unet_name"
+  },
+  {
+   "filename": "qwen_image_2.1_vae_bf16.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors",
+   "size": 675509688,
+   "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+   "label": "Qwen Image 2.1 VAE",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+   "dest": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/54472221d27c695fca9621b0c3ed52f06c4af707/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+   "size": 15687142551,
+   "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+   "label": "H3 training text encoder (Qwen3-VL 32B, NVFP4)",
+   "loader": "CLIPLoader.clip_name"
+  },
+  {
+   "filename": "minimax_h3_video_vae_fp16.safetensors",
+   "dest": "vae",
+   "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/54472221d27c695fca9621b0c3ed52f06c4af707/vae/minimax_h3_video_vae_fp16.safetensors",
+   "size": 5207808496,
+   "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+   "label": "H3 training video VAE (fp16)",
+   "loader": "VAELoader.vae_name"
+  },
+  {
+   "filename": "minimax_h3_image_training_adapter.safetensors",
+   "dest": "loras/MiniMax H3/Training",
+   "url": "https://huggingface.co/circlestone-labs/MiniMax-H3-Image-Training-Adapter/resolve/7c6c04f75ba597232d4ce2bb4a14709948ec723a/minimax_h3_image_training_adapter.safetensors",
+   "size": 620284872,
+   "sha256": "6d2c2de7bc11db101ed99cb348d8cb522da85ecdb23fddc96f0dbeee053ab18b",
+   "label": "H3 image training adapter (circlestone labs)",
+   "loader": "LoraLoaderModelOnly.lora_name"
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "comfy-gateway",
+  "owner": {
+    "name": "MyNewWish"
+  },
+  "description": "Set up local ComfyUI workflows and serve them as an OpenAI-compatible API and MCP server.",
+  "plugins": [
+    {
+      "name": "comfy-gateway",
+      "source": "./plugin",
+      "description": "comfy-setup and comfy-serve skills that drive the comfy-gateway `cg` CLI."
+    }
+  ]
+}

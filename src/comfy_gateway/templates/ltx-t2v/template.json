@@ -1,0 +1,4 @@
+{
+  "title": "LTX-2.5 text to video (with sound)",
+  "description": "Text to video with synchronised audio, LTX-2.5 22B distilled (int8), 8 steps in one stage at 24 fps. Hugging Face licence acceptance needed (HF_TOKEN)."
+}

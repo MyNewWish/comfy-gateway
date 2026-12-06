@@ -1,0 +1,53 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {"ckpt_name": "video_model.safetensors"},
+    "_meta": {"title": "Load Checkpoint"}
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "a wave breaking", "clip": ["1", 1]},
+    "_meta": {"title": "Prompt"}
+  },
+  "8": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "", "clip": ["1", 1]},
+    "_meta": {"title": "Negative"}
+  },
+  "3": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {"width": 640, "height": 360, "batch_size": 33},
+    "_meta": {"title": "Empty Video Latent"}
+  },
+  "4": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 3,
+      "steps": 20,
+      "cfg": 6,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["8", 0],
+      "latent_image": ["3", 0]
+    },
+    "_meta": {"title": "KSampler"}
+  },
+  "5": {
+    "class_type": "VAEDecode",
+    "inputs": {"samples": ["4", 0], "vae": ["1", 2]},
+    "_meta": {"title": "VAE Decode"}
+  },
+  "6": {
+    "class_type": "CreateVideo",
+    "inputs": {"images": ["5", 0], "fps": 8},
+    "_meta": {"title": "Create Video"}
+  },
+  "7": {
+    "class_type": "SaveVideo",
+    "inputs": {"video": ["6", 0], "filename_prefix": "video/clip", "format": "auto", "codec": "auto"},
+    "_meta": {"title": "Save Video"}
+  }
+}
