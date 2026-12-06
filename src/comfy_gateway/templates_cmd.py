@@ -42,7 +42,7 @@ from comfy_gateway.model_fit import Machine, RowModel, fit, manifest_models
 from comfy_gateway.models.catalog import Catalog, CatalogError
 from comfy_gateway.models.resolve import LOADER_FOLDERS, MODEL_EXTENSIONS
 from comfy_gateway.output import ExitCode, Reporter
-from comfy_gateway.templates import CuratedTemplate, curated
+from comfy_gateway.templates import PredefinedTemplate, predefined
 from comfy_gateway.timing import NOT_MEASURED, RunTimes
 from comfy_gateway.trust import manifests
 from comfy_gateway.workflows import MAPPING_FILE, WorkflowFolder
@@ -68,7 +68,7 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
                 )
     machine = Machine.probe(config)
     times = RunTimes(config)
-    for template in curated():
+    for template in predefined():
         if task is not None and task not in template.tasks:
             continue
         manifest, workflow = installed.get(template.name, (None, None))
@@ -117,7 +117,7 @@ def _version_key(version: str) -> tuple[int, ...]:
         return ()
 
 
-def _graph_models(template: CuratedTemplate, catalog: Catalog) -> list[RowModel]:
+def _graph_models(template: PredefinedTemplate, catalog: Catalog) -> list[RowModel]:
     """The model files the Template's graph loads, placed and sized by the Catalog."""
     models: dict[str, RowModel] = {}
     for raw in template.workflow.values():

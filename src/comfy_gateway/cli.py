@@ -99,7 +99,7 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[common],
         help="turn a workflow file, Template or URL into a Workflow and test it",
         description="Read a Source (a UI- or API-format workflow file, template:<name> for "
-        "a curated Template (see `cg templates`) or one of ComfyUI's official templates, "
+        "a Predefined Template (see `cg templates`) or one of ComfyUI's official templates, "
         "or a URL to JSON, a GitHub or Hugging Face "
         "file, or a PNG/WebP with an embedded workflow), write its Workflow folder, "
         "generate and validate the Mapping, and run a Test run. With several Sources, "

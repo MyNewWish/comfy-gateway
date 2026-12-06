@@ -1,4 +1,4 @@
-"""The six curated Templates: listed by `cg templates`, set up with `cg setup template:<name>`."""
+"""The six Predefined Templates: listed by `cg templates`, set up by `cg setup template:<name>`."""
 
 import json
 import re
@@ -42,7 +42,7 @@ MODELS = {
     ],
 }
 
-CURATED = {
+PREDEFINED = {
     "flux2-klein-txt2img": "image",
     "qwen-image-edit": "image_edit",
     "wan-i2v": "video",
@@ -67,7 +67,7 @@ def predefined(out: str) -> list[str]:
     return [line for line in lines(out, "TEMPLATE") if " section=predefined" in line]
 
 
-def test_cg_templates_lists_the_six_curated_templates_with_their_kind(
+def test_cg_templates_lists_the_six_predefined_templates_with_their_kind(
     no_gpu: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -76,8 +76,8 @@ def test_cg_templates_lists_the_six_curated_templates_with_their_kind(
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
     listed = {line.split()[1]: line for line in predefined(out)}
-    assert set(listed) == set(CURATED)
-    for name, kind in CURATED.items():
+    assert set(listed) == set(PREDEFINED)
+    for name, kind in PREDEFINED.items():
         assert f"kind={kind}" in listed[name]
         assert f"source=template:{name}" in listed[name]
 
@@ -172,7 +172,7 @@ def submitted(fake_comfy: FakeComfy) -> list[dict[str, Any]]:
     return [r["json"]["prompt"] for r in fake_comfy.requests("/prompt") if r["method"] == "POST"]
 
 
-@pytest.mark.parametrize("template", sorted(CURATED))
+@pytest.mark.parametrize("template", sorted(PREDEFINED))
 def test_each_template_sets_up_and_passes_its_test_run(
     template: str, project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -187,7 +187,7 @@ def test_each_template_sets_up_and_passes_its_test_run(
     assert out.splitlines()[-1].startswith(f"READY {template}")
     mapping = mapping_of(project, template)
     assert mapping["id"] == template
-    assert mapping["kind"] == CURATED[template]
+    assert mapping["kind"] == PREDEFINED[template]
     assert mapping["prompt_guide"]
     assert "prompt" in mapping["params"]
     assert mapping["test"]["overrides"]
@@ -198,7 +198,7 @@ def test_each_template_sets_up_and_passes_its_test_run(
     assert json.dumps(mapping["test"]["overrides"]["prompt"])[1:-1] in texts
 
 
-@pytest.mark.parametrize("template", sorted(CURATED))
+@pytest.mark.parametrize("template", sorted(PREDEFINED))
 def test_each_templates_models_come_from_the_catalog_with_pinned_url_size_and_sha256(
     template: str, project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

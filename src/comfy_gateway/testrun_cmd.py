@@ -146,7 +146,7 @@ def find_fixture(
 ) -> Path | None:
     """The first fixture for a media Param, or None.
 
-    Looked for in order: `fixtures/<workflow>/<param>.*` (a curated Template's own
+    Looked for in order: `fixtures/<workflow>/<param>.*` (a Predefined Template's own
     fixtures, copied there by `cg setup`), `fixtures/<param>.*`, `fixtures/<type>.*`,
     then the bundled `<type>.*`.
     """

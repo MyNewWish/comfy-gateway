@@ -1,4 +1,4 @@
-"""The curated Templates: known-good Workflows shipped with the gateway.
+"""The Predefined Templates: known-good Workflows shipped with the gateway.
 
 Each Template is a folder next to this file holding the API-format
 `workflow.json`, a hand-written `mapping.json` (Params, outputs, `prompt_guide`,
@@ -6,7 +6,7 @@ test overrides), `template.json` (title, description, `tasks`, `label`,
 `pick_if`, `version`) and optionally
 `fixtures/<param>.<ext>`, reference inputs for its Test run. Their models are in
 the bundled Catalog (`comfy_gateway/models/catalog.json`) with pinned URLs,
-sizes and SHA-256. `cg setup template:<name>` uses a curated Template before
+sizes and SHA-256. `cg setup template:<name>` uses a Predefined Template before
 looking for one of ComfyUI's official templates of that name.
 """
 
@@ -21,12 +21,12 @@ from comfy_gateway.mapping.schema import TASKS as TASKS
 
 TEMPLATES_DIR = Path(__file__).parent
 TEMPLATE_PREFIX = "template:"
-"""A Source naming a Template, `template:<name>`: a curated Template when one has that
+"""A Source naming a Template, `template:<name>`: a Predefined Template when one has that
 name, else one of ComfyUI's official templates (a Custom Workflow)."""
 
 
 @dataclass(frozen=True)
-class CuratedTemplate:
+class PredefinedTemplate:
     name: str
     path: Path
 
@@ -82,20 +82,20 @@ class CuratedTemplate:
         return sorted(p for p in folder.iterdir() if p.is_file()) if folder.is_dir() else []
 
 
-def curated() -> list[CuratedTemplate]:
-    """Every curated Template, by name."""
+def predefined() -> list[PredefinedTemplate]:
+    """Every Predefined Template, by name."""
     return [
-        CuratedTemplate(p.name, p)
+        PredefinedTemplate(p.name, p)
         for p in sorted(TEMPLATES_DIR.iterdir())
         if p.is_dir() and (p / "workflow.json").is_file() and (p / "mapping.json").is_file()
     ]
 
 
-def find(name: str) -> CuratedTemplate | None:
-    return next((t for t in curated() if t.name == name), None)
+def find(name: str) -> PredefinedTemplate | None:
+    return next((t for t in predefined() if t.name == name), None)
 
 
-def named_by(spec: str) -> CuratedTemplate | None:
-    """The curated Template a Source spec names, or None (a file, a URL, or one of
+def named_by(spec: str) -> PredefinedTemplate | None:
+    """The Predefined Template a Source spec names, or None (a file, a URL, or one of
     ComfyUI's official templates, all Custom Workflows)."""
     return find(spec.removeprefix(TEMPLATE_PREFIX)) if spec.startswith(TEMPLATE_PREFIX) else None

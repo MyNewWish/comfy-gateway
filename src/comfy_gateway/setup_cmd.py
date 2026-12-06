@@ -703,7 +703,7 @@ def finish_source(
 
     # 5. Mapping (merged with the user's edits), then the Workflow folder
     if source.mapping is not None:
-        # A curated Template's hand-written Mapping stands in for the generated one.
+        # A Predefined Template's hand-written Mapping stands in for the generated one.
         try:
             loaded = mapping.Mapping.from_dict({**source.mapping, "id": workflow_id})
         except MappingError as error:
@@ -925,7 +925,7 @@ def _recreate_node_packs(
 
 
 def _copy_fixtures(fixtures: tuple[Path, ...], dest: Path, reporter: Reporter) -> None:
-    """A curated Template's reference inputs into `fixtures/<workflow>/`; the user's copies win."""
+    """A Predefined Template's reference inputs into `fixtures/<workflow>/`; user copies win."""
     for fixture in fixtures:
         target = dest / fixture.name
         if not target.exists():
