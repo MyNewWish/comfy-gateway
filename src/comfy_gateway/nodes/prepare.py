@@ -117,8 +117,15 @@ def install_packs(
     packs: Packs,
     reporter: Reporter,
     stdin: TextIO | None = None,
+    *,
+    check: bool = False,
 ) -> None:
-    """Approve (only by a typed yes) and install the packs; sets `packs.code` / `.restart`."""
+    """Approve (only by a typed yes) and install the packs; sets `packs.code` / `.restart`.
+
+    With `check`, nothing is asked or installed: each pack that needs an Approval is
+    reported (Trust report and `NEEDS_APPROVAL`), and `packs.restart` says whether
+    installing them would need a restart.
+    """
     if packs.code != ExitCode.OK or not packs.entries:
         return
     if config.comfy_is_remote:
@@ -151,7 +158,7 @@ def install_packs(
             )
             packs.restart = True
             continue
-        blocked = _approval(config, entry, reporter, stdin)
+        blocked = _approval(config, entry, reporter, stdin, may_ask=not check)
         if blocked is not None:
             # Errors outrank a missing Approval; keep going so every pack is reported.
             if packs.code != ExitCode.ERROR:
@@ -159,6 +166,9 @@ def install_packs(
             continue
         ready.append(entry)
     if packs.code != ExitCode.OK:
+        return
+    if check:
+        packs.restart = packs.restart or bool(ready)
         return
     for entry in ready:
         code = _install(config, entry, custom_nodes, reporter)
@@ -201,7 +211,12 @@ def manifest_classes(manifest: Manifest) -> set[str]:
 
 
 def _approval(
-    config: Config, entry: dict[str, Any], reporter: Reporter, stdin: TextIO | None
+    config: Config,
+    entry: dict[str, Any],
+    reporter: Reporter,
+    stdin: TextIO | None,
+    *,
+    may_ask: bool = True,
 ) -> ExitCode | None:
     """None when the pack is approved (now, or by an Approval that still matches)."""
     if trust.pack_approved(entry):
@@ -218,7 +233,7 @@ def _approval(
     entry["commit"] = report.commit
     entry["zip"] = _zip(config, entry)
     print_pack_report(report, reporter)
-    if ask(
+    if may_ask and ask(
         f"Approve {slug}@{report.commit} (verdict {report.verdict}) and install it into "
         "ComfyUI's custom_nodes?",
         stdin,

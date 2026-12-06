@@ -128,6 +128,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="the download URL of a model the Source names (e.g. a CANDIDATE's url)",
     )
     setup.add_argument(
+        "--check",
+        action="store_true",
+        help="only report every blocker (secrets, Approvals, unresolved models, downloads "
+        "to confirm); download, install and write nothing",
+    )
+    setup.add_argument(
         "--from-manifest",
         action="store_true",
         help="recreate the models of existing Workflows (all, or the one named) from their "
@@ -342,6 +348,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             verify_existing=args.verify_existing,
             model_urls=model_urls,
             force=args.force,
+            check=args.check,
         )
         return reporter.finish(code)
     if args.command == "models":
