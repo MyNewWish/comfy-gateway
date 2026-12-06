@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -164,6 +165,11 @@ def install(offer: Offer) -> Path:
         shutil.rmtree(scratch, ignore_errors=True)
     archive.unlink()
     return offer.folder
+
+
+def supported() -> bool:
+    """The portable build exists for Windows only."""
+    return sys.platform == "win32"
 
 
 def gb(size: int) -> str:

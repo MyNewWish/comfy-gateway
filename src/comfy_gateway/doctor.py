@@ -11,7 +11,6 @@ the install they describe.
 
 from __future__ import annotations
 
-import sys
 import urllib.parse
 from collections.abc import Callable
 from pathlib import Path
@@ -169,7 +168,7 @@ def _offer_portable(
     a terminal. Returns the new ComfyUI root, None when nothing was installed, or the
     exit code of a failed install.
     """
-    if sys.platform != "win32":
+    if not portable.supported():
         reporter.item("INSTALL_HINT", "comfyui", note=INSTALL_BY_HAND)
         return None
     gpu = gpus[0] if gpus else None

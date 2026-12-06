@@ -698,10 +698,18 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _wait_for_port(host: str, port: int, timeout: float = 10.0) -> None:
-    """After a reboot the previous process may still hold the port for a moment."""
+    """After a reboot the previous process may still hold the port for a moment.
+
+    Probe the way the server binds (aiohttp sets SO_REUSEADDR off Windows): on
+    Linux a plain bind fails while the old connections sit in TIME_WAIT for a
+    minute, long after the old process let go. On Windows SO_REUSEADDR would
+    let the probe bind over a port still listening, so it stays off there.
+    """
     deadline = time.monotonic() + timeout
     while True:
         with socket.socket() as probe:
+            if sys.platform != "win32":
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind((host, port))
                 return

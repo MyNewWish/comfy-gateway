@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from comfy_gateway import portable
 from comfy_gateway.cli import main
 from comfy_gateway.config import parse_env
 from comfy_gateway.output import ExitCode
@@ -28,7 +29,8 @@ class Terminal(io.StringIO):
 
 @pytest.fixture
 def windows(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "platform", "win32")
+    # Only the portable offer: patching sys.platform would send the stdlib down Windows-only paths.
+    monkeypatch.setattr(portable, "supported", lambda: True)
 
 
 @pytest.fixture
@@ -229,7 +231,7 @@ def test_other_platforms_get_install_instructions(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(portable, "supported", lambda: False)
 
     doctor(project_dir, "--install-portable")
 
