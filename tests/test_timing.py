@@ -11,8 +11,8 @@ import pytest
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
 from fakes.plugin import FakeComfy, FakeNvidiaSmi
+from template_helpers import install_models
 from test_inventory import rows
-from test_templates import install_models
 from test_validate_cli import add_workflow
 
 

@@ -11,8 +11,8 @@ from comfy_gateway.config import Config
 from comfy_gateway.output import ExitCode
 from comfy_gateway.server import Gateway
 from fakes.plugin import FakeComfy
+from template_helpers import install_models
 from test_server import BASE, fetch, sdk
-from test_templates import install_models
 from test_test_levels import inputs_sent
 
 FIXTURES = Path(__file__).parent / "fixtures" / "workflows"
