@@ -263,19 +263,21 @@ def _build_parser() -> argparse.ArgumentParser:
     templates = commands.add_parser(
         "templates",
         parents=[common],
-        help="list the Predefined Templates by Task (set one up with `cg setup template:<name>`)",
+        help="list the Predefined Templates and installed Custom Workflows by Task",
         description="List the Predefined Templates: one TEMPLATE line each in the predefined "
         "section, with the Tasks it serves, its label within each Task (fast, balanced, "
         "best_quality), when to pick it, its version, kind, the Source to pass to `cg setup`, "
         "title and description, plus its install state (installed, partial with the bytes "
         "left, not_installed), download size, VRAM need and rating for this machine's GPU "
         "and requirements. Templates rated insufficient for the VRAM are hidden unless --all. "
+        "Then the custom section: the Project's installed Custom Workflows with the Tasks in "
+        "their Mapping (no label), and a bring-your-own entry for a workflow file or URL. "
         "Works with ComfyUI down.",
     )
     templates.add_argument(
         "--task",
         choices=TASKS,
-        help="list only the Templates serving this Task",
+        help="list only the Templates and Custom Workflows serving this Task",
     )
     templates.add_argument(
         "--all",

@@ -54,10 +54,11 @@ def rows(out: str) -> dict[str, dict[str, str]]:
 
 
 def inventory(capsys: pytest.CaptureFixture[str], *args: str) -> dict[str, dict[str, str]]:
+    """The predefined section's rows."""
     code = main(["templates", *args])
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
-    return rows(out)
+    return {name: row for name, row in rows(out).items() if row["section"] == "predefined"}
 
 
 def test_a_template_with_nothing_on_disk_shows_not_installed_its_download_size_and_vram_fit(
@@ -298,6 +299,9 @@ def test_custom_workflows_never_show_update_available(
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
+    listed = rows(out)
+    assert listed["txt2img"]["section"] == "custom"
+    assert listed["official-txt2img"]["section"] == "custom"
     assert "update_available" not in out
     manifest = json.loads(
         (project / "workflows" / "official-txt2img" / "manifest.json").read_text("utf-8")
