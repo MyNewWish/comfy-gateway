@@ -104,7 +104,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "file, or a PNG/WebP with an embedded workflow), write its Workflow folder, "
         "generate and validate the Mapping, and run a Test run. With several Sources, "
         "all are checked first, one with blockers is dropped, the rest install in order, "
-        "and a summary gives each one READY, FAILED or DROPPED.",
+        "and a summary gives each one READY, INSTALLED_UNTESTED, FAILED or DROPPED.",
     )
     setup.add_argument(
         "sources",
@@ -155,6 +155,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "--force",
         action="store_true",
         help="with --restart, restart ComfyUI even while prompts are queued",
+    )
+    setup.add_argument(
+        "--test",
+        choices=LEVELS,
+        dest="test_level",
+        help="the Test level of every Source: skip (install, serve marked untested: "
+        "INSTALLED_UNTESTED), quick, standard or full (see `cg test --level`). Default: "
+        "standard for template:<name>, quick for other Sources",
     )
     setup.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each test Job"
@@ -382,6 +390,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             force=args.force,
             check=args.check,
             restart=args.restart,
+            test_level=args.test_level,
         )
         return reporter.finish(code)
     if args.command == "models":

@@ -3,8 +3,8 @@
 With several Sources (mixed: files, `template:<name>`, URLs), every Source is
 checked first; one with blockers is dropped (`DROPPED blockers=`, with its check
 lines) and the rest install one after another, a failure not stopping the others.
-The end summary has one line per Source: `READY`, `RESTART_PENDING`,
-`FAILED reason=` or `DROPPED`.
+The end summary has one line per Source: `READY`, `INSTALLED_UNTESTED`,
+`RESTART_PENDING`, `FAILED reason=` or `DROPPED`.
 At a terminal, Approvals and download confirmations are not blockers: the install
 phase asks for them. The steps below are those of one Source.
 
@@ -29,7 +29,10 @@ The pipeline, one step after another (later tickets slot in where marked):
 5. write `workflows/<id>/` (workflow.json, manifest.json) and generate the
    Mapping, merging with an existing one so user edits survive (`CONFLICT` lines);
 6. validate the Mapping against the node definitions;
-7. a Test run (`cg test`), then `READY <id> dir=<folder>`.
+7. a Test run (`cg test`) at the Test level (`--test`; by default `standard` for
+   a Predefined Template, `template:<name>`, and `quick` for a Custom Workflow),
+   then `READY <id> dir=<folder>`; with `--test skip` there is no Test run and
+   the Workflow, still served but marked untested, ends as `INSTALLED_UNTESTED`.
 
 That is the install phase (`install_node_packs`, then `finish_source`), which
 stops at its first blocker.
@@ -71,6 +74,7 @@ from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.commands import load_config, node_definitions, require_comfy
 from comfy_gateway.config import Config
 from comfy_gateway.jsonfile import write_json
+from comfy_gateway.levels import SKIP
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
@@ -78,6 +82,7 @@ from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, relo
 from comfy_gateway.output import ExitCode, Item, Reporter
 from comfy_gateway.restart import MANUAL
 from comfy_gateway.sources import Source, SourceError, read
+from comfy_gateway.sources.read import TEMPLATE_PREFIX
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.workflows import (
     MANIFEST_FILE,
@@ -170,9 +175,12 @@ class _Run:
     verify_existing: bool
     model_urls: Mapping[str, str] | None
     stdin: TextIO | None
+    level: str | None
+    """The Test level for every Source (`--test`), or None for each Source's default."""
 
     def finish(self, opened: OpenedSource, node_defs: dict[str, Any]) -> _Outcome:
         """Steps 3-7 of one Source, as its summary line."""
+        level = self.level or default_level(opened.spec)
         code = finish_source(
             opened,
             config=self.config,
@@ -184,9 +192,13 @@ class _Run:
             verify_existing=self.verify_existing,
             model_urls=self.model_urls,
             stdin=self.stdin,
+            level=level,
         )
         if code != ExitCode.OK:
             return _failed(opened, code)
+        if level == SKIP:
+            fields = {"source": opened.spec}
+            return _Outcome("INSTALLED_UNTESTED", opened.workflow_id, fields, code)
         return _Outcome("READY", opened.workflow_id, {"dir": opened.folder.path.as_posix()}, code)
 
     def after_restart(
@@ -255,15 +267,17 @@ def setup_workflow(
     force: bool = False,
     check: bool = False,
     restart: bool = False,
+    test_level: str | None = None,
 ) -> ExitCode:
     """Set up one or several Sources, or with `check` only report their blockers.
 
     Every Source is checked first (quietly: only a dropped Source's check lines are
     shown); a Source with blockers is dropped, the others install one after another,
     and a failure does not stop the rest. The end summary has one line per Source:
-    `READY`, `RESTART_PENDING`, `FAILED reason=` or `DROPPED blockers=`. The exit
-    code is 0 only when every Source is ready or waits for a restart, else the
-    first failure's code.
+    `READY`, `INSTALLED_UNTESTED`, `RESTART_PENDING`, `FAILED reason=` or
+    `DROPPED blockers=`. The exit code is 0 only when every Source is ready,
+    installed untested or waits for a restart, else the first failure's code.
+    `test_level` is the Test level of every Source; None uses `default_level`.
     """
     config = load_config(reporter)
     if config is None:
@@ -292,7 +306,9 @@ def setup_workflow(
     disk = _share_disk(checked, check=check)
     if check:
         return _report_check(checked, disk, reporter)
-    run = _Run(config, comfy, reporter, timeout, yes, verify_existing, model_urls, stdin)
+    run = _Run(
+        config, comfy, reporter, timeout, yes, verify_existing, model_urls, stdin, test_level
+    )
     outcomes: list[_Outcome | None] = []
     pending: list[_Pending] = []
     installed = 0
@@ -336,6 +352,16 @@ def setup_workflow(
         reporter.item(outcome.code, outcome.subject, **outcome.fields)
         first = first or outcome.exit_code
     return first
+
+
+def default_level(spec: str) -> str:
+    """The Test level of a Source set up without `--test`.
+
+    `standard` (the Task's reference job) for a Predefined Template, whose run
+    time feeds the comparison; `quick` for a Custom Workflow, which only needs
+    to prove it runs.
+    """
+    return "standard" if spec.startswith(TEMPLATE_PREFIX) else "quick"
 
 
 def _check_quietly(
@@ -607,10 +633,12 @@ def finish_source(
     verify_existing: bool = False,
     model_urls: Mapping[str, str] | None = None,
     stdin: TextIO | None = None,
+    level: str | None = None,
 ) -> ExitCode:
     """Steps 3-7 of the install phase, stopping at the first blocker.
 
     `node_defs` must know every class of the Source (after step 2's restart).
+    The Test run is at `level` (`skip` marks the Workflow untested instead).
     """
     source, workflow_id, folder, manifest = (
         opened.source,
@@ -683,7 +711,7 @@ def finish_source(
         return ExitCode.VALIDATION_FAILED
 
     # 7. Test run (`READY` is the caller's summary line)
-    return test_workflow(workflow_id, timeout=timeout, reporter=reporter)
+    return test_workflow(workflow_id, timeout=timeout, reporter=reporter, level=level)
 
 
 def _record_model_links(
