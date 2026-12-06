@@ -786,6 +786,7 @@
    "dest": "diffusion_models/Flux 2",
    "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8/resolve/902d9d510b51533e07729f19211414a3648b77d2/flux-2-klein-9b-fp8.safetensors",
    "size": 9433061528,
+   "sha256": "865ba09f5b4c3cbd3468a4bd3acb9fcb2f8740c54317482f0bcd4ed1d3655cee",
    "accept": [
     "^flux-?2[-_]klein[-_]9b"
    ],
