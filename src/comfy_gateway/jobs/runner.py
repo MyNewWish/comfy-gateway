@@ -216,7 +216,10 @@ class Jobs:
             mapping.resolve(loaded, {**request, **{n: s.path.name for n, s in inputs.items()}})
             uploaded = {name: self.uploader.upload(stored) for name, stored in inputs.items()}
             values = mapping.resolve(loaded, {**request, **uploaded})
-            prompt = mapping.apply(graph, loaded, values)
+            # Leaving out an optional image prunes its loader: which inputs may go
+            # without it is in ComfyUI's node definitions.
+            defs = self.client.object_info() if mapping.unset_media(loaded, values) else None
+            prompt = mapping.apply(graph, loaded, values, defs)
         except MappingError as error:
             raise JobError(str(error)) from error
 

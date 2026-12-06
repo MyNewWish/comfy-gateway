@@ -6,7 +6,7 @@ import copy
 import random
 from typing import Any, cast
 
-from comfy_gateway.mapping.nodedefs import Graph
+from comfy_gateway.mapping.nodedefs import Graph, NodeDefs, is_link, node_class_spec, node_inputs
 from comfy_gateway.mapping.schema import MEDIA_TYPES, RANDOM, Mapping, MappingError, Param
 from comfy_gateway.mapping.transforms import apply_steps
 
@@ -60,9 +60,15 @@ def resolve(
     return values
 
 
-def apply(graph: Graph, mapping: Mapping, values: dict[str, Any]) -> Graph:
-    """A copy of `graph` with each value written to every Bind of its Param."""
-    out = copy.deepcopy(graph)
+def apply(
+    graph: Graph, mapping: Mapping, values: dict[str, Any], node_defs: NodeDefs | None = None
+) -> Graph:
+    """A copy of `graph` with each value written to every Bind of its Param.
+
+    Optional media Params without a value are pruned first (see `prune`): pass
+    `node_defs` when `unset_media` names any.
+    """
+    out = prune(graph, mapping, unset_media(mapping, values), node_defs or {})
     for name, value in values.items():
         param = mapping.params.get(name)
         if param is None:
@@ -74,6 +80,51 @@ def apply(graph: Graph, mapping: Mapping, values: dict[str, Any]) -> Graph:
             inputs = cast(dict[str, Any], node).setdefault("inputs", {})
             cast(dict[str, Any], inputs)[bind.field] = value
     return out
+
+
+def unset_media(mapping: Mapping, values: dict[str, Any]) -> list[str]:
+    """The optional media Params (images, masks, ...) that have no value: to be pruned."""
+    return [
+        name
+        for name, param in mapping.params.items()
+        if param.type in MEDIA_TYPES and not param.required and values.get(name) is None
+    ]
+
+
+def prune(graph: Graph, mapping: Mapping, params: list[str], node_defs: NodeDefs) -> Graph:
+    """A copy of `graph` without the nodes the `params` bind to (their loaders).
+
+    An input linked to a removed node is dropped when it is optional for its node
+    (in the node definition's `optional`, or a V3 dynamic input such as
+    `images.image_2`); a node that loses a required input is removed too, and so on.
+    A node whose class `node_defs` does not know counts every input as required.
+    """
+    out = copy.deepcopy(graph)
+    removed = {bind.node for name in params for bind in mapping.params[name].binds}
+    while True:
+        more: set[str] = set()
+        for node_id, raw in out.items():
+            if node_id in removed or not isinstance(raw, dict):
+                continue
+            node = cast(dict[str, Any], raw)
+            inputs = node_inputs(node)
+            cut = [k for k, v in inputs.items() if is_link(v) and str(v[0]) in removed]
+            if any(_required(node_defs, str(node.get("class_type")), key) for key in cut):
+                more.add(node_id)
+            for key in cut:
+                del inputs[key]
+        if not more:
+            break
+        removed |= more
+    return {node_id: node for node_id, node in out.items() if node_id not in removed}
+
+
+def _required(node_defs: NodeDefs, cls: str, key: str) -> bool:
+    spec = node_class_spec(node_defs, cls)
+    if spec is None:
+        return True
+    inputs = cast(dict[str, Any], spec.get("input") or {})
+    return key in cast(dict[str, Any], inputs.get("required") or {})
 
 
 def _checked(name: str, param: Param, value: Any, rng: random.Random) -> Any:
