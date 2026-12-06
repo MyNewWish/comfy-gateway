@@ -1,12 +1,16 @@
 import json
+import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from comfy_gateway.cli import main
 from comfy_gateway.config import parse_env
+from comfy_gateway.host import Process, install_of
 from comfy_gateway.output import ExitCode
+from fakes import comfy as fake_comfy_module
 from fakes import installs
 from fakes.plugin import FakeComfy, FakeNvidiaSmi, free_port
 
@@ -325,3 +329,90 @@ def test_remote_comfyui_is_never_replaced_by_a_local_one(
     assert f"COMFY down url={REMOTE_URL}" in lines
     assert (project_dir / ".env").read_text() == before
     assert not [line for line in lines if line.startswith(("FOUND", "GPU "))]
+
+
+@pytest.fixture
+def running_checkout(tmp_path: Path) -> Iterator[tuple[installs.Install, FakeComfy]]:
+    """A checkout outside every discovery root, serving through its own `main.py`."""
+    install = installs.venv_checkout(tmp_path / "elsewhere" / "repo")
+    fake_main = str(fake_comfy_module.__file__)
+    (install.root / "main.py").write_text(
+        f"import runpy\nrunpy.run_path({fake_main!r}, run_name='__main__')\n"
+    )
+    state = tmp_path / "fake-comfy-state"
+    port = free_port()
+    subprocess.Popen(
+        [sys.executable, str(install.root / "main.py"), "--port", str(port), "--root", str(state)],
+        cwd=install.root,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    fake = FakeComfy(root=state, port=port, launcher=install.root / "main.py")
+    fake.wait_until_up()
+    try:
+        yield install, fake
+    finally:
+        fake.stop()
+
+
+def test_finds_the_install_of_the_comfyui_that_answers_outside_the_search_places(
+    project_dir: Path,
+    discovery: Path,
+    running_checkout: tuple[installs.Install, FakeComfy],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install, fake = running_checkout
+    write_settings(project_dir, CG_COMFY_PORTS=str(fake.port))
+
+    code = doctor(project_dir)
+
+    env = saved(project_dir)
+    out = output(capsys)
+    assert code == ExitCode.OK
+    assert env["COMFY_URL"] == fake.url
+    assert Path(env["COMFY_ROOT"]) == install.root
+    assert Path(env["COMFY_PYTHON"]) == install.python
+    assert Path(env["COMFY_LAUNCHER"]) == install.launcher
+    assert f"RUNNING {install.root} kind=venv pid={fake.pid}" in out
+    assert not [line for line in out if line.startswith(("NOT_FOUND", "OFFER"))]
+
+
+def test_a_venv_launcher_process_leads_to_the_install_its_child_serves_from(
+    tmp_path: Path,
+) -> None:
+    # On Windows a venv's python.exe starts the base interpreter, which is what listens,
+    # with a `main.py` relative to a working directory Windows does not expose.
+    install = installs.venv_checkout(tmp_path / "repo")
+    base = tmp_path / "Python311" / "python.exe"
+    processes = {
+        1: Process(1, None, Path("C:/Windows/explorer.exe"), ()),
+        2: Process(2, 1, install.python, ("python", "main.py", "--enable-manager")),
+        3: Process(3, 2, base, (str(base), "main.py", "--enable-manager")),
+    }
+
+    found = install_of(3, processes)
+
+    assert found is not None
+    assert (found.root, found.python, found.launcher) == (
+        install.root,
+        install.python,
+        install.launcher,
+    )
+
+
+def test_a_relative_main_py_is_resolved_against_the_working_directory(tmp_path: Path) -> None:
+    install = installs.venv_checkout(tmp_path / "repo")
+    base = tmp_path / "usr" / "bin" / "python3"
+    processes = {7: Process(7, None, base, ("python3", "main.py"), cwd=install.root)}
+
+    found = install_of(7, processes)
+
+    assert found is not None and found.root == install.root
+
+
+def test_a_process_that_is_not_comfyui_leads_nowhere(tmp_path: Path) -> None:
+    other = tmp_path / "server" / "bin" / "nginx"
+    processes = {9: Process(9, None, other, (str(other),), cwd=tmp_path)}
+
+    assert install_of(9, processes) is None

@@ -15,8 +15,10 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import cast
 
 DEFAULT_PORT = 8188
 KILL_GRACE = 10.0
@@ -227,6 +229,167 @@ def _proc_pids(port: int) -> list[int]:
         if any(link.startswith("socket:[") and link[8:-1] in inodes for link in links):
             pids.add(int(proc.name))
     return sorted(pids)
+
+
+@dataclass(frozen=True)
+class Process:
+    """A running process, as much of it as this platform shows."""
+
+    pid: int
+    parent: int | None
+    executable: Path | None
+    args: tuple[str, ...]
+    cwd: Path | None = None
+    """Unknown on Windows, which keeps other processes' working directories private."""
+
+
+LINEAGE_DEPTH = 3
+"""How far up from the listening process to look: past a venv's launcher or a start script."""
+INSTALL_DEPTH = 4
+"""How many folders above a process's file an install root may sit (`.venv/Scripts/python.exe`)."""
+
+
+def running_install(port: int) -> tuple[int, Install] | None:
+    """The install behind the ComfyUI listening on this machine's `port`, and its pid."""
+    pids = listening_pids(port)
+    if not pids:
+        return None
+    processes = process_table()
+    for pid in pids:
+        install = install_of(pid, processes)
+        if install is not None:
+            return pid, install
+    return None
+
+
+def install_of(pid: int, processes: Mapping[int, Process]) -> Install | None:
+    """Work back from a process, then its parents, to the ComfyUI install it runs from.
+
+    A process names its install through the `main.py` it runs, or the Python it runs
+    with (an embedded or venv Python sits inside or beside the install). On Windows a
+    venv's `python.exe` starts the base interpreter, so the listener's parent counts too.
+    """
+    seen: set[int] = set()
+    current = processes.get(pid)
+    for _ in range(LINEAGE_DEPTH):
+        if current is None or current.pid in seen:
+            return None
+        seen.add(current.pid)
+        for path in _paths_of(current):
+            install = _install_above(path)
+            if install is not None:
+                return install
+        current = None if current.parent is None else processes.get(current.parent)
+    return None
+
+
+def _paths_of(process: Process) -> list[Path]:
+    paths: list[Path] = []
+    for arg in process.args[1:]:
+        path = Path(arg)
+        if path.name.lower() != "main.py":
+            continue
+        if not path.is_absolute():
+            if process.cwd is None:
+                continue
+            path = process.cwd / path
+        paths.append(path)
+    if process.args and Path(process.args[0]).is_absolute():
+        paths.append(Path(process.args[0]))
+    if process.executable is not None:
+        paths.append(process.executable)
+    return paths
+
+
+def _install_above(path: Path) -> Install | None:
+    for folder in list(path.parents)[:INSTALL_DEPTH]:
+        install = _install_in(folder)
+        if install is not None:
+            return install
+    return None
+
+
+def process_table() -> dict[int, Process]:
+    """Every process this user can see, by pid (empty when the platform will not say)."""
+    if sys.platform == "win32":
+        return _cim_processes()
+    if Path("/proc/self").is_dir():
+        return _proc_processes()
+    return _ps_processes()
+
+
+def _cim_processes() -> dict[int, Process]:
+    script = (
+        "Get-CimInstance Win32_Process | "
+        "Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine | "
+        "ConvertTo-Json -Compress"
+    )
+    out = _output(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script])
+    try:
+        rows: object = json.loads(out) if out.strip() else []
+    except json.JSONDecodeError:
+        return {}
+    if isinstance(rows, dict):
+        rows = [cast("dict[str, object]", rows)]
+    processes: dict[int, Process] = {}
+    for row in cast("list[dict[str, object]]", rows if isinstance(rows, list) else []):
+        pid, parent = row.get("ProcessId"), row.get("ParentProcessId")
+        if not isinstance(pid, int):
+            continue
+        exe, command = row.get("ExecutablePath"), row.get("CommandLine")
+        processes[pid] = Process(
+            pid,
+            parent if isinstance(parent, int) else None,
+            Path(exe) if isinstance(exe, str) and exe else None,
+            split_command_line(command) if isinstance(command, str) else (),
+        )
+    return processes
+
+
+def split_command_line(command: str) -> tuple[str, ...]:
+    """A Windows command line as its arguments: quoted runs kept whole, quotes dropped."""
+    return tuple(quoted or bare for quoted, bare in re.findall(r'"([^"]*)"|(\S+)', command))
+
+
+def _proc_processes() -> dict[int, Process]:
+    processes: dict[int, Process] = {}
+    for proc in _children(Path("/proc")):
+        if not proc.name.isdigit():
+            continue
+        try:
+            stat = (proc / "stat").read_text()
+            args = (proc / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        fields = stat.rpartition(")")[2].split()
+        parent = int(fields[1]) if len(fields) > 1 and fields[1].isdigit() else None
+        processes[int(proc.name)] = Process(
+            int(proc.name),
+            parent,
+            _readlink(proc / "exe"),
+            tuple(a.decode(errors="replace") for a in args if a),
+            _readlink(proc / "cwd"),
+        )
+    return processes
+
+
+def _readlink(link: Path) -> Path | None:
+    try:
+        return link.readlink()
+    except OSError:
+        return None
+
+
+def _ps_processes() -> dict[int, Process]:
+    processes: dict[int, Process] = {}
+    for line in _output(["ps", "-axo", "pid=,ppid=,args="]).splitlines():
+        fields = line.split()
+        if len(fields) < 3 or not (fields[0].isdigit() and fields[1].isdigit()):
+            continue
+        args = tuple(fields[2:])
+        exe = Path(args[0]) if Path(args[0]).is_absolute() else None
+        processes[int(fields[0])] = Process(int(fields[0]), int(fields[1]), exe, args)
+    return processes
 
 
 def kill_tree(pid: int) -> None:

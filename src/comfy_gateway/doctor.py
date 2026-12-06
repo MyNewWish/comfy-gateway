@@ -3,13 +3,17 @@
 Discovery runs once: what it finds goes to `.env`, and later runs trust it.
 They search again only with `--rediscover`, when the saved URL stops answering
 (a port scan for a ComfyUI elsewhere on this machine), or when the saved
-COMFY_ROOT is gone (the install moved). Settings the user wrote are kept unless
-a search replaces the install they describe.
+COMFY_ROOT is gone (the install moved). A search first asks the ComfyUI that
+answers on this machine where it runs from (its listening process), then looks
+in the usual places. Settings the user wrote are kept unless a search replaces
+the install they describe.
 """
 
 from __future__ import annotations
 
 import sys
+import urllib.parse
+from collections.abc import Callable
 from pathlib import Path
 
 from comfy_gateway import portable
@@ -25,6 +29,7 @@ from comfy_gateway.host import (
     UnpackError,
     discover,
     probe_gpus,
+    running_install,
     search_places,
 )
 from comfy_gateway.models.vram import manifest_model_bytes, rate_vram
@@ -66,6 +71,12 @@ def run_doctor(
     search_install = rediscover or root_gone
     places = search_places(config.discovery_roots)
     installs = discover(places)
+    running = _running_install(url, probe) if search_install else None
+    if running is not None:
+        pid, serving = running
+        reporter.item("RUNNING", str(serving.root), kind=serving.kind, pid=str(pid))
+        # The install that answers wins over any found by searching the usual places.
+        installs = [serving, *(i for i in installs if i.root != serving.root)]
     for install in installs:
         reporter.item("FOUND", str(install.root), kind=install.kind)
     if search_install:
@@ -117,6 +128,21 @@ def run_doctor(
             reporter,
         )
     return ExitCode.COMFY_DOWN if status.state is State.DOWN else ExitCode.OK
+
+
+def _running_install(url: str | None, probe: Callable[[str], Health]) -> tuple[int, Install] | None:
+    """The install behind a ComfyUI answering on this machine, found through its process."""
+    if url is None:
+        return None
+    parts = urllib.parse.urlsplit(url)
+    if parts.hostname not in LOOPBACK or parts.port is None:
+        return None
+    if probe(url).state is State.DOWN:
+        return None
+    return running_install(parts.port)
+
+
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 INSTALL_BY_HAND = (
