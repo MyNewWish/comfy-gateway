@@ -64,10 +64,24 @@ from comfy_gateway.output import ExitCode, Reporter, ask, gib
 from comfy_gateway.values import as_int, as_str
 
 
+@dataclass(frozen=True)
+class DownloadPlan:
+    """What a Workflow's missing models take on disk (the `PLAN` line)."""
+
+    bytes: int
+    """The downloads' total size."""
+    free: int | None
+    """Free space where they go; None when unknown (remote, or no models folder)."""
+    files: dict[tuple[str, str], int]
+    """Each missing model, `(dest, filename)`, and its size (0 when unknown)."""
+
+
 @dataclass
 class Prepared:
     code: ExitCode
     node_defs: dict[str, Any]
+    plan: DownloadPlan | None = None
+    """With `check`: the downloads planned, None when nothing is missing."""
 
 
 @dataclass
@@ -187,8 +201,11 @@ def prepare_models(
         reporter.item("MISSING_MODEL", item.requirement.filename, **fields)
 
     download_bytes = sum(item.size or 0 for item in missing if item.needs_download)
+    download_plan = None
     if missing:
         free = None if config.comfy_is_remote else _free_space(folders, missing)
+        files = {(item.dest, item.requirement.filename): item.size or 0 for item in missing}
+        download_plan = DownloadPlan(download_bytes, free, files)
         plan = {"models": str(len(missing)), "bytes": str(download_bytes)}
         if free is not None:
             plan["free"] = str(free)
@@ -202,7 +219,7 @@ def prepare_models(
         code = _check_downloads(
             config, folders, missing, blocks, workflow_id, yes, confirm, reporter
         )
-        return Prepared(code, node_defs)
+        return Prepared(code, node_defs, download_plan)
     if (code := blocks.code) is not None:
         return Prepared(code, node_defs)
     if not missing:

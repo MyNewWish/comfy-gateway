@@ -77,7 +77,7 @@ from comfy_gateway.jsonfile import write_json
 from comfy_gateway.levels import SKIP, default_level
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
-from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
+from comfy_gateway.models import CatalogError, DownloadPlan, bound_requirement, prepare_models
 from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, reload_nodes
 from comfy_gateway.output import ExitCode, Item, Reporter
 from comfy_gateway.restart import MANUAL, can_restart
@@ -140,6 +140,8 @@ class _Checked:
     code: ExitCode
     blockers: list[str]
     manifest: Manifest | None
+    plan: DownloadPlan | None = None
+    """The downloads its check planned (None when nothing is missing)."""
 
 
 @dataclass
@@ -164,7 +166,7 @@ class _Pending:
 
 @dataclass
 class _Run:
-    """What installing each Source of one `cg setup` shares."""
+    """What checking and installing each Source of one `cg setup` shares."""
 
     config: Config
     comfy: ComfyClient
@@ -180,25 +182,18 @@ class _Run:
     def finish(self, opened: OpenedSource, node_defs: dict[str, Any]) -> _Outcome:
         """Steps 3-7 of one Source, as its summary line."""
         level = self.level or default_level(opened.spec)
-        code = finish_source(
-            opened,
-            config=self.config,
-            comfy=self.comfy,
-            node_defs=node_defs,
-            reporter=self.reporter,
-            timeout=self.timeout,
-            yes=self.yes,
-            verify_existing=self.verify_existing,
-            model_urls=self.model_urls,
-            stdin=self.stdin,
-            level=level,
-        )
+        code = finish_source(opened, self, node_defs, level)
         if code != ExitCode.OK:
             return _failed(opened, code)
         if level == SKIP:
             fields = {"source": opened.spec}
             return _Outcome("INSTALLED_UNTESTED", opened.workflow_id, fields, code)
         return _Outcome("READY", opened.workflow_id, {"dir": opened.folder.path.as_posix()}, code)
+
+    def quietly(self) -> _Run:
+        """The same run with its lines held back (`reporter.items`), not printed."""
+        held = Reporter(self.reporter.command, json_summary=False, out=io.StringIO())
+        return replace(self, reporter=held)
 
     def after_restart(
         self,
@@ -324,29 +319,17 @@ def setup_workflow(
     node_defs = None if comfy is None else node_definitions(comfy, reporter)
     if comfy is None or node_defs is None:
         return ExitCode.COMFY_DOWN
+    run = _Run(
+        config, comfy, reporter, timeout, yes, verify_existing, model_urls, stdin, test_level
+    )
     at_terminal = not check and (stdin or sys.stdin).isatty()
     checked = [
-        _check_quietly(
-            spec,
-            name,
-            config=config,
-            comfy=comfy,
-            node_defs=node_defs,
-            reporter=reporter,
-            yes=yes,
-            verify_existing=verify_existing,
-            model_urls=model_urls,
-            at_terminal=at_terminal,
-            check=check,
-        )
+        _check_quietly(run, spec, name, node_defs, at_terminal=at_terminal, check=check)
         for spec in specs
     ]
     disk = _share_disk(checked, check=check)
     if check:
         return _report_check(checked, disk, reporter)
-    run = _Run(
-        config, comfy, reporter, timeout, yes, verify_existing, model_urls, stdin, test_level
-    )
     outcomes: list[_Outcome | None] = []
     pending: list[_Pending] = []
     installed = 0
@@ -365,14 +348,7 @@ def setup_workflow(
                 continue
             node_defs = fresh
         installed += 1
-        code, waiting = install_node_packs(
-            source.opened,
-            config=config,
-            comfy=comfy,
-            node_defs=node_defs,
-            reporter=reporter,
-            stdin=stdin,
-        )
+        code, waiting = install_node_packs(source.opened, run, node_defs)
         if code != ExitCode.OK:
             outcomes.append(_failed(source.opened, code))
             continue
@@ -393,16 +369,11 @@ def setup_workflow(
 
 
 def _check_quietly(
+    run: _Run,
     spec: str,
     name: str | None,
-    *,
-    config: Config,
-    comfy: ComfyClient,
     node_defs: dict[str, Any],
-    reporter: Reporter,
-    yes: bool,
-    verify_existing: bool,
-    model_urls: Mapping[str, str] | None,
+    *,
     at_terminal: bool,
     check: bool = False,
 ) -> _Checked:
@@ -412,23 +383,15 @@ def _check_quietly(
     starts afresh and prints its own lines (no line appears twice). With `check`
     (`cg setup --check`) every blocker counts, a pickle model's Approval included.
     """
-    held = Reporter(reporter.command, json_summary=False, out=io.StringIO())
-    opened = open_source(spec, name, config, held)
+    quiet = run.quietly()
+    held = quiet.reporter
+    opened = open_source(spec, name, run.config, held)
     if isinstance(opened, ExitCode):
         return _Checked(spec, None, held.items, opened, ["SOURCE_ERROR"], None)
     trial = replace(
         opened, source=copy.deepcopy(opened.source), manifest=copy.deepcopy(opened.manifest)
     )
-    code = check_source(
-        trial,
-        config=config,
-        comfy=comfy,
-        node_defs=node_defs,
-        reporter=held,
-        yes=yes,
-        verify_existing=verify_existing,
-        model_urls=model_urls,
-    )
+    code, plan = check_source(trial, quiet, node_defs)
     found: list[str] = []
     for item in held.items:
         if item.code not in BLOCKERS or item.code in found:
@@ -441,7 +404,7 @@ def _check_quietly(
         found.append(item.code)
     if code != ExitCode.OK and not found and not any(i.code in BLOCKERS for i in held.items):
         found.append(code.name)
-    return _Checked(spec, opened, held.items, code, found, trial.manifest)
+    return _Checked(spec, opened, held.items, code, found, trial.manifest, plan)
 
 
 def _share_disk(checked: list[_Checked], *, check: bool) -> Item | None:
@@ -459,17 +422,13 @@ def _share_disk(checked: list[_Checked], *, check: bool) -> Item | None:
     counted: set[tuple[str, str]] = set()
     in_total: set[tuple[str, str]] = set()
     for source in checked:
-        plan = next((item for item in source.items if item.code == "PLAN"), None)
+        plan = source.plan
         if source.opened is None or plan is None:
             continue
-        if free is None and "free" in plan.fields:
-            free = int(plan.fields["free"])
-        files = {
-            (item.fields.get("dest", ""), item.subject): int(item.fields.get("size") or 0)
-            for item in source.items
-            if item.code == "MISSING_MODEL"
-        }
-        planned = int(plan.fields["bytes"])
+        if free is None:
+            free = plan.free
+        files = plan.files
+        planned = plan.bytes
         total += planned - sum(size for key, size in files.items() if key in in_total)
         in_total |= files.keys()
         if "NO_SPACE" in source.blockers or (source.blockers and not check):
@@ -571,77 +530,55 @@ def open_source(
 
 
 def check_source(
-    opened: OpenedSource,
-    *,
-    config: Config,
-    comfy: ComfyClient,
-    node_defs: dict[str, Any],
-    reporter: Reporter,
-    yes: bool = False,
-    verify_existing: bool = False,
-    model_urls: Mapping[str, str] | None = None,
-) -> ExitCode:
+    opened: OpenedSource, run: _Run, node_defs: dict[str, Any]
+) -> tuple[ExitCode, DownloadPlan | None]:
     """The check phase: report every blocker of a Source, change nothing.
 
     Nothing is asked, downloaded or installed and no Workflow folder is written.
     Blockers are those of exit codes 1 (unknown node classes, unresolved models),
     4 (missing secrets), 5 (Approvals) and 9 (downloads awaiting confirmation);
     the code returned is the one setup would stop at first (Node packs, then
-    models: secret, Approval, error, confirmation). Node classes whose
+    models: secret, Approval, error, confirmation), with the downloads planned.
+    Node classes whose
     packs are not installed yet get stand-in definitions, so the models of the
     nodes ComfyUI does know are still checked.
     """
+    reporter = run.reporter
     first = ExitCode.OK
     missing = sorted(opened.source.node_classes - set(node_defs))
     if missing:
         for cls in missing:
             reporter.item("MISSING_NODE", cls, workflow=opened.workflow_id)
-        packs = packs_for(config, opened.workflow_id, missing, opened.manifest, reporter)
-        install_packs(config, comfy, packs, reporter, check=True)
+        packs = packs_for(run.config, opened.workflow_id, missing, opened.manifest, reporter)
+        install_packs(run.config, run.comfy, packs, reporter, check=True)
         first = packs.code
         node_defs = {**{cls: {"input": {}} for cls in missing}, **node_defs}
     try:
         graph = opened.source.to_api(node_defs)
     except SourceError as error:
         reporter.item("SOURCE_ERROR", opened.spec, detail=str(error))
-        return first or ExitCode.ERROR
-    _record_model_links(opened, model_urls, reporter)
-    prepared = _prepare_models(
-        opened,
-        config=config,
-        comfy=comfy,
-        graph=graph,
-        node_defs=node_defs,
-        reporter=reporter,
-        yes=yes,
-        verify_existing=verify_existing,
-        stdin=None,
-        check=True,
-    )
-    return first or prepared.code
+        return first or ExitCode.ERROR, None
+    _record_model_links(opened, run.model_urls, reporter)
+    prepared = _prepare_models(opened, run, graph, node_defs, check=True)
+    return first or prepared.code, prepared.plan
 
 
 def install_node_packs(
-    opened: OpenedSource,
-    *,
-    config: Config,
-    comfy: ComfyClient,
-    node_defs: dict[str, Any],
-    reporter: Reporter,
-    stdin: TextIO | None = None,
+    opened: OpenedSource, run: _Run, node_defs: dict[str, Any]
 ) -> tuple[ExitCode, list[str]]:
     """Step 2: install the Node packs of the classes ComfyUI does not know.
 
     Returns the code and those classes: ComfyUI loads them only after a restart,
     which the caller does once for every Source (`--restart`).
     """
+    reporter = run.reporter
     missing = sorted(opened.source.node_classes - set(node_defs))
     if not missing:
         return ExitCode.OK, []
     for cls in missing:
         reporter.item("MISSING_NODE", cls, workflow=opened.workflow_id)
-    packs = packs_for(config, opened.workflow_id, missing, opened.manifest, reporter)
-    install_packs(config, comfy, packs, reporter, stdin)
+    packs = packs_for(run.config, opened.workflow_id, missing, opened.manifest, reporter)
+    install_packs(run.config, run.comfy, packs, reporter, run.stdin)
     if packs.entries:
         # Recorded before stopping, so `cg approve` finds the pinned commit.
         opened.folder.path.mkdir(parents=True, exist_ok=True)
@@ -650,18 +587,7 @@ def install_node_packs(
 
 
 def finish_source(
-    opened: OpenedSource,
-    *,
-    config: Config,
-    comfy: ComfyClient,
-    node_defs: dict[str, Any],
-    reporter: Reporter,
-    timeout: float,
-    yes: bool = False,
-    verify_existing: bool = False,
-    model_urls: Mapping[str, str] | None = None,
-    stdin: TextIO | None = None,
-    level: str | None = None,
+    opened: OpenedSource, run: _Run, node_defs: dict[str, Any], level: str
 ) -> ExitCode:
     """Steps 3-7 of the install phase, stopping at the first blocker.
 
@@ -674,6 +600,7 @@ def finish_source(
         opened.folder,
         opened.manifest,
     )
+    config, reporter = run.config, run.reporter
 
     # 3. API format
     try:
@@ -683,18 +610,8 @@ def finish_source(
         return ExitCode.ERROR
 
     # 4. Models: the Source's own links go into the Manifest.
-    _record_model_links(opened, model_urls, reporter)
-    prepared = _prepare_models(
-        opened,
-        config=config,
-        comfy=comfy,
-        graph=graph,
-        node_defs=node_defs,
-        reporter=reporter,
-        yes=yes,
-        verify_existing=verify_existing,
-        stdin=stdin,
-    )
+    _record_model_links(opened, run.model_urls, reporter)
+    prepared = _prepare_models(opened, run, graph, node_defs)
     if prepared.code == ExitCode.COMFY_DOWN:
         return prepared.code
     if prepared.catalog_error:
@@ -739,7 +656,7 @@ def finish_source(
         return ExitCode.VALIDATION_FAILED
 
     # 7. Test run (`READY` is the caller's summary line)
-    return test_workflow(workflow_id, timeout=timeout, reporter=reporter, level=level)
+    return test_workflow(workflow_id, timeout=run.timeout, reporter=reporter, level=level)
 
 
 def _record_model_links(
@@ -766,41 +683,37 @@ class _Models:
     code: ExitCode
     node_defs: dict[str, Any]
     catalog_error: bool = False
+    plan: DownloadPlan | None = None
 
 
 def _prepare_models(
     opened: OpenedSource,
-    *,
-    config: Config,
-    comfy: ComfyClient,
+    run: _Run,
     graph: dict[str, Any],
     node_defs: dict[str, Any],
-    reporter: Reporter,
-    yes: bool,
-    verify_existing: bool,
-    stdin: TextIO | None,
+    *,
     check: bool = False,
 ) -> _Models:
     confirm = f"cg setup {opened.spec}" + (f" --name {opened.name}" if opened.name else "")
     try:
         prepared = prepare_models(
-            config=config,
-            comfy=comfy,
+            config=run.config,
+            comfy=run.comfy,
             workflow_id=opened.workflow_id,
             graph=graph,
             node_defs=node_defs,
             manifest=opened.manifest,
-            reporter=reporter,
-            yes=yes,
-            verify_existing=verify_existing,
+            reporter=run.reporter,
+            yes=run.yes,
+            verify_existing=run.verify_existing,
             confirm=f"{confirm} --yes",
-            stdin=stdin,
+            stdin=None if check else run.stdin,
             check=check,
         )
     except CatalogError as error:
-        reporter.item("INVALID_CATALOG", "catalog.json", detail=str(error))
+        run.reporter.item("INVALID_CATALOG", "catalog.json", detail=str(error))
         return _Models(ExitCode.ERROR, node_defs, catalog_error=True)
-    return _Models(prepared.code, prepared.node_defs)
+    return _Models(prepared.code, prepared.node_defs, plan=prepared.plan)
 
 
 def setup_from_manifest(
