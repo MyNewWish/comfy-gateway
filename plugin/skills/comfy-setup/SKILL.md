@@ -29,7 +29,7 @@ Ask the user for the folder and, optionally, a Data folder for big media: `cg in
 
 ## 3. Add a Workflow
 
-`cg setup <source>`, with `--name <id>` to choose the Workflow id. A Source is a workflow file (UI or API export), a URL (JSON, GitHub or Hugging Face file, PNG/WebP with an embedded workflow) or `template:<name>`: a curated Template or one of ComfyUI's official templates. When the user has no workflow in mind, run `cg templates` and offer its `TEMPLATE <name> kind= title= description=` lines; set one up with its `source=`.
+`cg setup <source>`, with `--name <id>` to choose the Workflow id. A Source is a workflow file (UI or API export), a URL (JSON, GitHub or Hugging Face file, PNG/WebP with an embedded workflow) or `template:<name>`: a curated Template or one of ComfyUI's official templates. When the user has no workflow in mind, run `cg templates` (or `cg templates --task <task>` for one of `text2image`, `image2image`, `text2video`, `image2video`, `text2audio`, `reference2audio`) and offer its `TEMPLATE <name> tasks= label= pick_if= title=` lines; set one up with its `source=`.
 
 Re-run the same `cg setup` command after each fix: kept downloads, installs and Approvals are reused. Branch on the exit code:
 

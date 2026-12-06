@@ -18,7 +18,7 @@ from comfy_gateway.project import init_project
 from comfy_gateway.restart import RESTART_TIMEOUT, restart_command
 from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
 from comfy_gateway.sources.read import TEMPLATE_PREFIX
-from comfy_gateway.templates import curated
+from comfy_gateway.templates import TASKS, curated
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.trust_cmd import approve, inspect_nodes
 from comfy_gateway.validate_cmd import validate_workflows
@@ -254,12 +254,19 @@ def _build_parser() -> argparse.ArgumentParser:
         help="the Project folder (default: CG_PROJECT_DIR, or the folder with .env above the cwd)",
     )
 
-    commands.add_parser(
+    templates = commands.add_parser(
         "templates",
         parents=[common],
-        help="list the curated Templates (set one up with `cg setup template:<name>`)",
-        description="List the curated, tested Templates: one TEMPLATE line each with its "
-        "kind, the Source to pass to `cg setup`, title and description.",
+        help="list the Predefined Templates by Task (set one up with `cg setup template:<name>`)",
+        description="List the Predefined Templates: one TEMPLATE line each in the predefined "
+        "section, with the Tasks it serves, its label within each Task (fast, balanced, "
+        "best_quality), when to pick it, its version, kind, the Source to pass to `cg setup`, "
+        "title and description.",
+    )
+    templates.add_argument(
+        "--task",
+        choices=TASKS,
+        help="list only the Templates serving this Task",
     )
 
     gc = commands.add_parser(
@@ -368,9 +375,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(mcp_stdio(args.project, reporter=reporter))
     if args.command == "templates":
         for template in curated():
+            if args.task is not None and args.task not in template.tasks:
+                continue
             reporter.item(
                 "TEMPLATE",
                 template.name,
+                section="predefined",
+                tasks=",".join(template.tasks),
+                label=template.label,
+                pick_if=template.pick_if,
+                version=template.version,
                 kind=template.kind,
                 source=f"{TEMPLATE_PREFIX}{template.name}",
                 title=template.title,

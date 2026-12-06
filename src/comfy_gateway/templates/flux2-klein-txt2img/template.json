@@ -1,4 +1,8 @@
 {
   "title": "FLUX.2 Klein 4B text to image",
-  "description": "Fast 4-step text-to-image with FLUX.2 Klein 4B (distilled, Apache-2.0)."
+  "description": "Fast 4-step text-to-image with FLUX.2 Klein 4B (distilled, Apache-2.0).",
+  "tasks": ["text2image"],
+  "label": "fast",
+  "pick_if": "you want the quickest images, 4 steps, and can accept a little less detail than Z-Image Turbo",
+  "version": "1"
 }
