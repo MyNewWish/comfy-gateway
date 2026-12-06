@@ -79,9 +79,9 @@ An Approval is pinned to that commit or SHA-256; a changed pin asks again.
 
 ## Test run
 
-`cg test <id>`: two runs with different seeds, outputs checked.
+`cg test <id> [--level skip|quick|standard|full]`: two runs with different seeds, outputs checked. `--level` sizes the runs for the Workflow's Task (quick: video 1 s, image about 1K, audio 5 s; standard: the Task's reference job; full: standard then one large run) and a pass records the level; `skip` prints `UNTESTED <id>` and marks the Workflow untested (still served, flagged `untested` in the model lists).
 
-- exit 0: `PASS <id> dir=`.
+- exit 0: `PASS <id> [level=] dir=`. `LARGE_RUN_OOM <id> job=` means the `full` large run ran out of memory: relay it as the machine's limit, not a failure.
 - exit 8: `FAIL <id> problems=N dir=` after problem lines:
   - `MISSING_FIXTURE`: the user puts a sample file at `fixtures/<param>.<ext>` in the Project folder.
   - `WRONG_SIZE`, `WRONG_DURATION`, `SEED_IGNORED`: a Param drives the wrong field; follow **Mapping**.

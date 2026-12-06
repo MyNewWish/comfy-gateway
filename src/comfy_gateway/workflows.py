@@ -1,4 +1,5 @@
-"""Workflow folders: `workflows/<id>/` holding the API-format graph, Mapping and Manifest."""
+"""Workflow folders: `workflows/<id>/` holding the API-format graph, Mapping, Manifest
+and tested state."""
 
 from __future__ import annotations
 
@@ -13,6 +14,8 @@ from comfy_gateway.mapping import Mapping, MappingError
 WORKFLOW_FILE = "workflow.json"
 MAPPING_FILE = "mapping.json"
 MANIFEST_FILE = "manifest.json"
+TESTED_FILE = "tested.json"
+"""`{"level": <last test level passed>}`; missing or `null` means untested."""
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,19 @@ class WorkflowFolder:
 
     def save_mapping(self, mapping: Mapping) -> None:
         write_json(self.path / MAPPING_FILE, mapping.to_dict())
+
+    def tested(self) -> str | None:
+        """The last test level this Workflow passed, or None when it is untested."""
+        try:
+            data = _read_json(self.path / TESTED_FILE)
+        except MappingError:
+            return None
+        level = cast(dict[str, Any], data).get("level") if isinstance(data, dict) else None
+        return level if isinstance(level, str) else None
+
+    def set_tested(self, level: str | None) -> None:
+        """Record the test level just passed; None marks the Workflow untested."""
+        write_json(self.path / TESTED_FILE, {"level": level})
 
 
 def list_workflows(workflows_dir: Path) -> list[WorkflowFolder]:
