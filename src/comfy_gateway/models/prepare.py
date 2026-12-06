@@ -100,7 +100,12 @@ class _Blocks:
 
     @property
     def code(self) -> ExitCode | None:
-        for code in (ExitCode.MISSING_SECRET, ExitCode.NEEDS_APPROVAL, ExitCode.ERROR):
+        for code in (
+            ExitCode.MISSING_SECRET,
+            ExitCode.NEEDS_APPROVAL,
+            ExitCode.ERROR,
+            ExitCode.NEEDS_CONFIRMATION,
+        ):
             if code in self.codes:
                 return code
         return None
@@ -120,10 +125,13 @@ def prepare_models(
     confirm: str,
     requirements: list[Requirement] | None = None,
     stdin: TextIO | None = None,
+    check: bool = False,
 ) -> Prepared:
     """Make every model the graph loads present in ComfyUI; rewrites `graph` and `manifest`.
 
     `confirm` is the command line that downloads (printed when confirmation is missing).
+    With `check`, nothing is asked or downloaded: every blocker the download step
+    would stop at is reported, and the code is the first one's.
     """
     catalog = Catalog.load(config)
     hf = HuggingFace(config.hf_endpoint, config.secret("HF_TOKEN"))
@@ -190,6 +198,11 @@ def prepare_models(
             blocks.add(ExitCode.ERROR)
     rate_vram(workflow_id, manifest, total_known, host.probe_gpus(), reporter)
 
+    if check:
+        code = _check_downloads(
+            config, folders, missing, blocks, workflow_id, yes, confirm, reporter
+        )
+        return Prepared(code, node_defs)
     if (code := blocks.code) is not None:
         return Prepared(code, node_defs)
     if not missing:
@@ -256,6 +269,46 @@ def prepare_models(
         ):
             rewrite(graph, requirement, present)
     return Prepared(ExitCode.OK, node_defs)
+
+
+def _check_downloads(
+    config: Config,
+    folders: ModelFolders,
+    missing: list[_Missing],
+    blocks: _Blocks,
+    workflow_id: str,
+    yes: bool,
+    confirm: str,
+    reporter: Reporter,
+) -> ExitCode:
+    """The blockers of the download step, reported without asking or downloading."""
+    for item in missing:
+        if item.hf_scan is not None:
+            reporter.item(
+                "NEEDS_APPROVAL",
+                item.requirement.filename,
+                reason="pickle",
+                fix="setup without --check downloads it into quarantine and scans it; "
+                "then approve it",
+            )
+            blocks.add(ExitCode.NEEDS_APPROVAL)
+    if missing and config.comfy_is_remote:
+        reporter.item("REMOTE", config.comfy_url or "-", disabled="download", note=REMOTE_DISABLED)
+        blocks.add(ExitCode.ERROR)
+    elif no_dir := [item for item in missing if folders.target(item.dest, item.name) is None]:
+        for item in no_dir:
+            reporter.item(
+                "NO_MODELS_DIR",
+                item.requirement.filename,
+                dest=item.dest,
+                detail="ComfyUI does not report its model folders; set COMFY_ROOT in .env",
+            )
+        blocks.add(ExitCode.ERROR)
+    downloads = [item for item in missing if item.needs_download]
+    if downloads and not yes:
+        reporter.item("CONFIRM", workflow_id, download=str(len(downloads)), confirm=confirm)
+        blocks.add(ExitCode.NEEDS_CONFIRMATION)
+    return blocks.code or ExitCode.OK
 
 
 def _fill(entry: dict[str, Any], known: CatalogEntry | None, folder: str | None) -> None:
