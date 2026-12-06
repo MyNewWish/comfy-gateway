@@ -3,10 +3,12 @@ VRAM need and rating for this machine's GPU, and requirements, with ComfyUI up o
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 import pytest
 
+from comfy_gateway import templates
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
 from fakes.plugin import FakeComfy, FakeNvidiaSmi
@@ -18,6 +20,7 @@ Z_IMAGE = {
     ("vae", "ae.safetensors"): 335304388,
 }
 LTX_LICENCE = "https://huggingface.co/Lightricks/LTX-2.5"
+TXT2IMG = Path(__file__).parent / "fixtures" / "workflows" / "txt2img.json"
 
 
 def small_gpu(gib: int) -> dict[str, object]:
@@ -192,3 +195,111 @@ def test_without_a_known_models_folder_the_state_is_unknown(
 
     assert {row["state"] for row in listed.values()} == {"unknown"}
     assert listed["z-image-turbo"]["size"] == str(sum(Z_IMAGE.values()))
+
+
+@pytest.fixture
+def shipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A copy of the shipped Predefined Templates, as a newer `cg` would ship them."""
+    folder = tmp_path / "shipped"
+    shutil.copytree(templates.TEMPLATES_DIR, folder, ignore=shutil.ignore_patterns("*.py*"))
+    monkeypatch.setattr(templates, "TEMPLATES_DIR", folder)
+    return folder
+
+
+def ship_version(shipped: Path, name: str, version: str) -> None:
+    path = shipped / name / "template.json"
+    data = json.loads(path.read_text("utf-8"))
+    data["version"] = version
+    path.write_text(json.dumps(data), "utf-8")
+
+
+def set_up_z_image(fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]) -> None:
+    for folder, filename in Z_IMAGE:
+        fake_comfy.add_model(folder, filename)
+    assert main(["setup", "template:z-image-turbo"]) == ExitCode.OK, capsys.readouterr().out
+    capsys.readouterr()
+
+
+def test_an_installed_template_shows_update_available_when_a_newer_version_ships(
+    project: Path,
+    shipped: Path,
+    fake_comfy: FakeComfy,
+    fake_nvidia_smi: FakeNvidiaSmi,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ship_version(shipped, "z-image-turbo", "1")
+    set_up_z_image(fake_comfy, capsys)
+    ship_version(shipped, "z-image-turbo", "2")
+
+    row = inventory(capsys)["z-image-turbo"]
+
+    assert row["update_available"] == "yes"
+    assert (row["installed_version"], row["version"]) == ("1", "2")
+
+
+def test_an_installed_template_at_the_shipped_version_is_not_flagged(
+    project: Path,
+    shipped: Path,
+    fake_comfy: FakeComfy,
+    fake_nvidia_smi: FakeNvidiaSmi,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ship_version(shipped, "z-image-turbo", "3")
+    set_up_z_image(fake_comfy, capsys)
+
+    listed = inventory(capsys)
+
+    assert listed["z-image-turbo"]["installed_version"] == "3"
+    assert all("update_available" not in row for row in listed.values())
+
+
+def test_rerunning_setup_after_an_update_clears_the_flag_and_keeps_mapping_edits(
+    project: Path,
+    shipped: Path,
+    fake_comfy: FakeComfy,
+    fake_nvidia_smi: FakeNvidiaSmi,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ship_version(shipped, "z-image-turbo", "9")
+    set_up_z_image(fake_comfy, capsys)
+    path = project / "workflows" / "z-image-turbo" / "mapping.json"
+    mapping = json.loads(path.read_text("utf-8"))
+    mapping["prompt_guide"] = "Only head-and-shoulders portraits."
+    path.write_text(json.dumps(mapping), "utf-8")
+    ship_version(shipped, "z-image-turbo", "10")
+    assert inventory(capsys)["z-image-turbo"]["update_available"] == "yes"
+
+    code = main(["setup", "template:z-image-turbo"])
+
+    assert code == ExitCode.OK, capsys.readouterr().out
+    row = inventory(capsys)["z-image-turbo"]
+    assert "update_available" not in row
+    assert row["installed_version"] == "10"
+    kept = json.loads(path.read_text("utf-8"))
+    assert kept["prompt_guide"] == "Only head-and-shoulders portraits."
+
+
+def test_custom_workflows_never_show_update_available(
+    project: Path,
+    shipped: Path,
+    fake_comfy: FakeComfy,
+    fake_nvidia_smi: FakeNvidiaSmi,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
+    fake_comfy.add_template("official-txt2img", json.loads(TXT2IMG.read_text("utf-8")))
+    assert main(["setup", str(TXT2IMG)]) == ExitCode.OK, capsys.readouterr().out
+    assert main(["setup", "template:official-txt2img"]) == ExitCode.OK, capsys.readouterr().out
+    capsys.readouterr()
+    for name in ("z-image-turbo", "ace-step-music"):
+        ship_version(shipped, name, "99")
+
+    code = main(["templates", "--all"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert "update_available" not in out
+    manifest = json.loads(
+        (project / "workflows" / "official-txt2img" / "manifest.json").read_text("utf-8")
+    )
+    assert "version" not in manifest["source"]
