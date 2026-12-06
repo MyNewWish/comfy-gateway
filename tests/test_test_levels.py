@@ -66,6 +66,31 @@ def test_each_level_sends_its_image_size_to_comfyui(
     assert out.splitlines()[-1].startswith(f"PASS txt2img level={level} dir=")
 
 
+@pytest.mark.parametrize(
+    ("level", "steps"),
+    [
+        # quick keeps the generated Mapping's one-step test override; the reference
+        # runs use the Workflow's default 20 steps, so their times are comparable.
+        ("quick", [1, 1]),
+        ("standard", [20, 20]),
+        ("full", [20, 20, 20]),
+    ],
+)
+def test_reference_levels_run_the_workflows_default_steps(
+    project: Path,
+    fake_comfy: FakeComfy,
+    capsys: pytest.CaptureFixture[str],
+    level: str,
+    steps: list[int],
+) -> None:
+    add_workflow(project, "txt2img")
+
+    code = main(["test", "txt2img", "--level", level])
+
+    assert code == ExitCode.OK, capsys.readouterr().out
+    assert [s for (s,) in inputs_sent(fake_comfy, "steps")] == steps
+
+
 def add_video_workflow(project: Path) -> Path:
     """A text2video Workflow, 640x360 by default, whose frame count follows `duration` (8 fps)."""
     folder = add_workflow(project, "clip", "video")

@@ -81,7 +81,7 @@ def test_workflow(
         reporter.item("UNTESTED", name, level=SKIP)
         return ExitCode.OK
     sized = levels.plan(level, levels.workflow_task(folder, loaded), loaded) if level else None
-    request: dict[str, Any] = {**loaded.test_overrides, **(sized.overrides if sized else {})}
+    request = sized.request(loaded.test_overrides) if sized else dict(loaded.test_overrides)
     problems: list[Problem] = []
     for param_name, param in loaded.params.items():
         if param.type not in MEDIA_TYPES or param_name in request or param.default is not None:

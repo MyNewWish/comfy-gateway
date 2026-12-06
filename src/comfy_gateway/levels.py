@@ -8,7 +8,9 @@
   (audio has no large run).
 
 Overrides set only the Params the Workflow has (`duration`, `width`, `height`),
-on top of the Mapping's test overrides. Sizes keep the shape of the Workflow's
+on top of the Mapping's test overrides. `standard` and `full` are reference runs:
+they also drop the Mapping's test override of `steps`, so the Workflow runs its
+default steps and its times compare with real Jobs. Sizes keep the shape of the Workflow's
 default width and height, rounded to each Param's `multiple_of` and kept within
 its `min`/`max`.
 """
@@ -36,6 +38,8 @@ QUICK_IMAGE_LONG_SIDE = 1024
 QUICK_AUDIO_S = 5
 LARGE_VIDEO_BOX = (1920, 1080)
 LARGE_IMAGE = (2048, 2048)
+REFERENCE_DEFAULTS = ("steps",)
+"""Params a reference run (`standard`, `full`) leaves at the Workflow's default."""
 
 
 @dataclass(frozen=True)
@@ -44,6 +48,13 @@ class LevelPlan:
 
     overrides: dict[str, Any]
     large: dict[str, Any] | None = None
+    defaults: tuple[str, ...] = ()
+    """Params left at the Workflow's default, whatever the Mapping's test overrides say."""
+
+    def request(self, test_overrides: dict[str, Any]) -> dict[str, Any]:
+        """The main run's request: the Mapping's test overrides, then this level's."""
+        kept = {k: v for k, v in test_overrides.items() if k not in self.defaults}
+        return {**kept, **self.overrides}
 
 
 def plan(level: str, task: str | None, loaded: Mapping) -> LevelPlan:
@@ -69,7 +80,9 @@ def plan(level: str, task: str | None, loaded: Mapping) -> LevelPlan:
             "video": {"duration": REFERENCE_VIDEO_S, **_fit_box(loaded, LARGE_VIDEO_BOX)},
             "image": _exact(loaded, LARGE_IMAGE),
         }.get(media)
-    return LevelPlan(_known(loaded, standard), _known(loaded, large) if large else None)
+    return LevelPlan(
+        _known(loaded, standard), _known(loaded, large) if large else None, REFERENCE_DEFAULTS
+    )
 
 
 def workflow_task(folder: WorkflowFolder, loaded: Mapping) -> str | None:
