@@ -21,15 +21,16 @@ import io
 import json
 import re
 import urllib.error
-import urllib.request
 import zipfile
 from dataclasses import asdict, dataclass, field
 from typing import Any, cast
 
+from comfy_gateway import net
 from comfy_gateway.config import Config
 from comfy_gateway.trust.requirements import RequirementIssue, check_requirements, pypi_exists
 from comfy_gateway.trust.scan import Finding, scan_files
 from comfy_gateway.trust.verdict import report_path, save_report, worst
+from comfy_gateway.values import as_int, as_str
 
 TIMEOUT = 30.0
 MAX_ZIP_BYTES = 200 * 1024 * 1024
@@ -133,10 +134,10 @@ def inspect_pack(config: Config, spec: str | PackRef) -> PackReport:
         commit=commit,
         repo_url=base,
         commit_url=f"{base}/commit/{commit}",
-        owner=_str(_dig(info, "owner", "login")),
-        stars=_int(info.get("stargazers_count")),
-        last_commit=_str(_dig(commit_info, "commit", "committer", "date")),
-        license=_str(_dig(info, "license", "spdx_id")),
+        owner=as_str(_dig(info, "owner", "login")),
+        stars=as_int(info.get("stargazers_count")),
+        last_commit=as_str(_dig(commit_info, "commit", "committer", "date")),
+        license=as_str(_dig(info, "license", "spdx_id")),
     )
     severities: list[str] = []
     _listings(config, ref, report, severities)
@@ -179,7 +180,7 @@ def _listings(config: Config, ref: PackRef, report: PackReport, severities: list
             report.registry = "listed"
             report.registry_id = registry_id
             scan = _dig(node, "latest_version", "status") or node.get("status")
-            report.registry_scan = _str(scan)
+            report.registry_scan = as_str(scan)
     if report.registry_scan in REGISTRY_SEVERITY:
         severities.append(REGISTRY_SEVERITY[report.registry_scan])
     if report.manager == "unlisted" and report.registry == "unlisted":
@@ -189,7 +190,7 @@ def _listings(config: Config, ref: PackRef, report: PackReport, severities: list
 def _source(url: str) -> dict[str, bytes]:
     """The pack's files at the commit, from GitHub's zip (top folder stripped)."""
     try:
-        with urllib.request.urlopen(url, timeout=TIMEOUT) as reply:
+        with net.open_url(url, timeout=TIMEOUT) as reply:
             data = reply.read(MAX_ZIP_BYTES + 1)
     except (OSError, urllib.error.URLError) as error:
         raise TrustError(f"cannot download {url}: {error}") from error
@@ -232,7 +233,7 @@ def _issue(issue: RequirementIssue, url: str) -> dict[str, Any]:
 
 def _json(url: str) -> Any:
     try:
-        with urllib.request.urlopen(url, timeout=TIMEOUT) as reply:
+        with net.open_url(url, timeout=TIMEOUT) as reply:
             return json.loads(reply.read())
     except (OSError, ValueError):
         return None
@@ -244,11 +245,3 @@ def _dig(data: Any, *keys: str) -> Any:
             return None
         data = cast(dict[str, Any], data).get(key)
     return data
-
-
-def _str(value: Any) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
-def _int(value: Any) -> int | None:
-    return value if isinstance(value, int) else None

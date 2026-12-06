@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from comfy_gateway.config import DEFAULT_HF_ENDPOINT, Config
+from comfy_gateway.values import as_str
 
 BUNDLED = Path(__file__).with_name("catalog.json")
 PROJECT_CATALOG = "catalog.json"
@@ -96,28 +97,24 @@ def _read(path: Path, hf_endpoint: str) -> list[CatalogEntry]:
         filename = m.get("filename")
         if not isinstance(filename, str) or not filename:
             continue
-        url = _str(m.get("url"))
+        url = as_str(m.get("url"))
         if url and url.startswith(DEFAULT_HF_ENDPOINT + "/"):
             url = hf_endpoint + url[len(DEFAULT_HF_ENDPOINT) :]
         size = m.get("size")
-        sha256 = _str(m.get("sha256"))
+        sha256 = as_str(m.get("sha256"))
         entries.append(
             CatalogEntry(
                 filename=filename,
-                dest=_str(m.get("dest")),
+                dest=as_str(m.get("dest")),
                 url=url,
                 sha256=sha256.lower() if sha256 else None,
                 size=size if isinstance(size, int) else None,
                 alt=_strs(m.get("alt")),
                 accept=_strs(m.get("accept")),
-                gated=_str(m.get("gated")),
+                gated=as_str(m.get("gated")),
             )
         )
     return entries
-
-
-def _str(value: Any) -> str | None:
-    return value if isinstance(value, str) and value else None
 
 
 def _strs(value: Any) -> tuple[str, ...]:

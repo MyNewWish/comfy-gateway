@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from comfy_gateway import net
+
 CHUNK = 1024 * 1024
 ATTEMPTS = 5
 TIMEOUT = 60.0
@@ -127,9 +129,9 @@ def token_for(url: str, tokens: Mapping[str, str]) -> str | None:
 
 def _fetch(url: str, part: Path, have: int, tokens: Mapping[str, str]) -> None:
     headers = {"Range": f"bytes={have}-"} if have else {}
-    request = urllib.request.Request(url, headers=headers)
+    request = net.request(url, headers=headers)
     authorize(request, tokens)
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:
+    with net.open_url(request, timeout=TIMEOUT) as reply:
         resumed = have > 0 and reply.status == 206
         length = reply.headers.get("Content-Length")
         got = 0

@@ -13,11 +13,11 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from comfy_gateway import net
 from comfy_gateway.fetcher import download
 from comfy_gateway.host import Gpu, unpack_archive
 from comfy_gateway.output import gib
@@ -185,9 +185,9 @@ def _version(text: str) -> tuple[int, int] | None:
 
 def _latest_release(api_url: str) -> dict[str, Any]:
     url = f"{api_url}/repos/{RELEASE_REPO}/releases/latest"
-    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+    request = net.request(url, headers={"Accept": "application/vnd.github+json"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as reply:
+        with net.open_url(request, timeout=30) as reply:
             release = json.loads(reply.read())
     except (OSError, ValueError) as error:
         raise PortableError(f"cannot look up the latest ComfyUI release: {error}") from None

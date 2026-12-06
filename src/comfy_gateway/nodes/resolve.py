@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import json
 import re
-import urllib.request
 from dataclasses import dataclass
 from typing import Any, cast
 
+from comfy_gateway import net
 from comfy_gateway.trust import pack_key
 
 TIMEOUT = 60.0
@@ -45,7 +45,7 @@ class _Listed:
 def load_node_map(manager_db_url: str) -> list[_Listed]:
     url = f"{manager_db_url}/extension-node-map.json"
     try:
-        with urllib.request.urlopen(url, timeout=TIMEOUT) as reply:
+        with net.open_url(url, timeout=TIMEOUT) as reply:
             data: Any = json.loads(reply.read())
     except (OSError, ValueError) as error:
         raise NodeDbError(f"cannot read {url}: {error}") from error

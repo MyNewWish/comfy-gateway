@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
+from comfy_gateway import net
 from comfy_gateway.fetcher import authorize
 from comfy_gateway.models.catalog import basename
 
@@ -97,11 +98,11 @@ class HuggingFace:
 
         Raises `Gated` on 401/403. Other failures give an empty FileInfo.
         """
-        request = urllib.request.Request(url, method="HEAD")
+        request = net.request(url, method="HEAD")
         authorize(request, self.tokens)
         opener = urllib.request.build_opener(_NoRedirect())
         try:
-            with opener.open(request, timeout=TIMEOUT) as reply:
+            with net.open_url(request, timeout=TIMEOUT, opener=opener) as reply:
                 headers = reply.headers
         except urllib.error.HTTPError as error:
             if error.code in (401, 403):
@@ -162,10 +163,10 @@ class HuggingFace:
         return self._get(path)
 
     def _get(self, path: str) -> Any:
-        request = urllib.request.Request(self.endpoint + path)
+        request = net.request(self.endpoint + path)
         authorize(request, self.tokens)
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:
+            with net.open_url(request, timeout=TIMEOUT) as reply:
                 return json.loads(reply.read())
         except (OSError, ValueError):
             return None

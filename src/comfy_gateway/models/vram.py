@@ -15,6 +15,7 @@ from typing import Any, cast
 from comfy_gateway.host import Gpu
 from comfy_gateway.manifest import Manifest
 from comfy_gateway.output import GIB, Reporter
+from comfy_gateway.values import as_int
 
 VRAM_OVERHEAD = 1.15
 """Weights plus activations: a GPU with this much more VRAM than the models is `ok`."""
@@ -24,7 +25,7 @@ VRAM_TIGHT = 0.7
 
 def manifest_model_bytes(manifest: Manifest) -> int:
     """The total size of the Manifest's models (those with a known size)."""
-    return sum(size for m in manifest.models if isinstance(size := m.get("size"), int))
+    return sum(as_int(m.get("size")) or 0 for m in manifest.models)
 
 
 def rate_vram(

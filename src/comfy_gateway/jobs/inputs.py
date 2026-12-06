@@ -18,11 +18,11 @@ import os
 import threading
 import urllib.error
 import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from comfy_gateway import net
 from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.jobs.media import EXTENSIONS, sniff
 from comfy_gateway.jsonfile import write_json
@@ -82,9 +82,8 @@ class InputStore:
         return self._keep(resolved.read_bytes(), "path", resolved.suffix)
 
     def _fetch(self, url: str) -> StoredInput:
-        request = urllib.request.Request(url, headers={"User-Agent": "comfy-gateway"})
         try:
-            with urllib.request.urlopen(request, timeout=URL_TIMEOUT) as response:
+            with net.open_url(url, timeout=URL_TIMEOUT) as response:
                 data = response.read(MAX_INPUT_BYTES + 1)
                 mime = response.headers.get_content_type()
         except (OSError, urllib.error.URLError, ValueError) as error:

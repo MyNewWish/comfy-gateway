@@ -5,13 +5,12 @@ from __future__ import annotations
 import json
 import re
 import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote, unquote, urlsplit
 
-from comfy_gateway import templates
+from comfy_gateway import net, templates
 from comfy_gateway.config import DEFAULT_GITHUB_URL, DEFAULT_HF_ENDPOINT, Config
 from comfy_gateway.sources import metadata
 from comfy_gateway.sources.convert import (
@@ -30,7 +29,6 @@ TEMPLATES_REPO = "Comfy-Org/workflow_templates"
 """Where ComfyUI's official templates live when the running ComfyUI does not ship one."""
 MAX_SOURCE_BYTES = 64 * 2**20
 FETCH_TIMEOUT = 60.0
-USER_AGENT = "comfy-gateway"
 
 
 @dataclass(frozen=True)
@@ -156,9 +154,9 @@ def _fetch(url: str) -> bytes | None:
     """The body at `url`, None on 404; SourceError on other failures. No credentials sent."""
     # Pasted URLs may hold spaces or other characters a browser would percent-encode.
     url = quote(url, safe=":/?#[]@!$&'()*+,;=%~")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    request = net.request(url)
     try:
-        with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
+        with net.open_url(request, timeout=FETCH_TIMEOUT) as response:
             data: bytes = response.read(MAX_SOURCE_BYTES + 1)
     except urllib.error.HTTPError as error:
         if error.code == 404:

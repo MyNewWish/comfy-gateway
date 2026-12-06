@@ -61,6 +61,7 @@ from comfy_gateway.models.resolve import (
 )
 from comfy_gateway.models.vram import rate_vram
 from comfy_gateway.output import ExitCode, Reporter, ask, gib
+from comfy_gateway.values import as_int, as_str
 
 
 @dataclass
@@ -160,7 +161,7 @@ def prepare_models(
                     reporter.item("UNVERIFIED", requirement.filename, reason="another file in use")
                 elif not verify_file(requirement.filename, entry, path, reporter):
                     blocks.add(ExitCode.ERROR)
-            total_known += _int(entry.get("size"))
+            total_known += as_int(entry.get("size")) or 0
             continue
         item = _resolve_missing(
             requirement, entry, known, hf, workflow_id, reporter, blocks, config
@@ -348,8 +349,8 @@ def _resolve_missing(
             entry.setdefault("size", info.size)
         if info.sha256:
             entry.setdefault("sha256", info.sha256)
-    sha256 = entry.get("sha256") if isinstance(entry.get("sha256"), str) else None
-    size = entry.get("size") if isinstance(entry.get("size"), int) else None
+    sha256 = as_str(entry.get("sha256"))
+    size = as_int(entry.get("size"))
     item = _Missing(requirement, entry, dest, url, sha256, size)
     item.name = _landing_name(filename, url)
     if not item.name.lower().endswith(PICKLE_EXTENSIONS):
@@ -583,10 +584,6 @@ def _free_space(folders: ModelFolders, missing: list[_Missing]) -> int | None:
 
 def _options(node_defs: dict[str, Any], graph: dict[str, Any], node: str, name: str) -> list[str]:
     return combo_options(node_defs, str(graph[node].get("class_type")), name) or []
-
-
-def _int(value: Any) -> int:
-    return value if isinstance(value, int) else 0
 
 
 class ModelFolders:

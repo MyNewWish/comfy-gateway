@@ -12,9 +12,10 @@ from __future__ import annotations
 import re
 import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+
+from comfy_gateway import net
 
 TIMEOUT = 30.0
 SEVERITY = {"url_dependency": "review", "unknown_package": "high", "typosquat": "high"}
@@ -171,7 +172,7 @@ def pypi_exists(pypi_url: str) -> Callable[[str], bool | None]:
     def exists(name: str) -> bool | None:
         url = f"{pypi_url}/pypi/{urllib.parse.quote(name)}/json"
         try:
-            with urllib.request.urlopen(url, timeout=TIMEOUT):
+            with net.open_url(url, timeout=TIMEOUT):
                 return True
         except urllib.error.HTTPError as error:
             return False if error.code == 404 else None

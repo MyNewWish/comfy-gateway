@@ -162,7 +162,7 @@ def router(gateway: Gateway) -> APIRouter:
         fields, files = await read_body(request)
         workflow = served(fields.get("model"), "image")
         params = image_params(workflow, fields, files)
-        jobs = await run_n(gateway, workflow, params, count(fields.get("n")))
+        jobs = await run_n(gateway, workflow, params, image_count(fields.get("n")))
         return images_response(request, gateway, jobs, fields.get("response_format"))
 
     @api.post("/images/edits")
@@ -172,7 +172,7 @@ def router(gateway: Gateway) -> APIRouter:
         if not workflow.params_of("image"):
             raise ApiError(400, f"the model {workflow.id} takes no input images")
         params = image_params(workflow, fields, files)
-        jobs = await run_n(gateway, workflow, params, count(fields.get("n")))
+        jobs = await run_n(gateway, workflow, params, image_count(fields.get("n")))
         return images_response(request, gateway, jobs, fields.get("response_format"))
 
     @api.post("/audio/speech")
@@ -358,7 +358,8 @@ def image_params(
     return params
 
 
-def count(value: Any) -> int:
+def image_count(value: Any) -> int:
+    """The OpenAI `n` field: how many images to make (1 when absent, at most MAX_N)."""
     if value is None:
         return 1
     try:
