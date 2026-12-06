@@ -45,8 +45,11 @@ def fields(line: str) -> dict[str, str]:
 
 
 def rows(out: str) -> dict[str, dict[str, str]]:
+    """The predefined section's `TEMPLATE` rows, by name."""
     return {
-        line.split()[1]: fields(line) for line in out.splitlines() if line.startswith("TEMPLATE ")
+        line.split()[1]: fields(line)
+        for line in out.splitlines()
+        if line.startswith("TEMPLATE ") and " section=predefined" in line
     }
 
 
