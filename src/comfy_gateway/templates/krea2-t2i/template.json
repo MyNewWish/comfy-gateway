@@ -1,0 +1,12 @@
+{
+  "title": "Krea 2 Turbo text to image",
+  "description": "8-step text-to-image with Krea 2 Turbo (int8) and a Qwen3-VL 4B text encoder: aesthetic, photographic and illustrated looks up to about 2K. Licence: Krea 2 Community License (commercial use only for companies under USD 1M annual revenue; above that, an enterprise licence from Krea).",
+  "tasks": ["text2image"],
+  "label": "balanced",
+  "pick_if": "you want polished aesthetic or photographic looks and can spare the VRAM for a 12.6 GB model",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph family krea2 (turbo), mode generate, defaults, no LoRAs @ 28440a8",
+    "comfyui_template": "image_krea2_turbo_t2i_int8"
+  }
+}
