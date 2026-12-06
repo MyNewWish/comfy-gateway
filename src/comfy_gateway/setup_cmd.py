@@ -80,7 +80,7 @@ from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
 from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, reload_nodes
 from comfy_gateway.output import ExitCode, Item, Reporter
-from comfy_gateway.restart import MANUAL
+from comfy_gateway.restart import MANUAL, can_restart
 from comfy_gateway.sources import Source, SourceError, read
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.workflows import (
@@ -215,42 +215,79 @@ class _Run:
         (`RESTART_PENDING`): their Test runs, and the steps before them, need the
         restart.
         """
-        method = "cg"
-        if consent:
-            classes = sorted({cls for source in pending for cls in source.classes})
-            code, node_defs = reload_nodes(
-                self.config, self.comfy, classes, self.reporter, force=force
-            )
-            if code == MANUAL:
-                method = MANUAL
-            elif node_defs is None:
-                for source in pending:
-                    outcomes[source.index] = _failed(source.opened, code)
-                return
-            else:
-                for source in pending:
-                    if any(cls not in node_defs for cls in source.classes):
-                        outcomes[source.index] = _failed(source.opened, ExitCode.ERROR)
-                    else:
-                        outcomes[source.index] = self.finish(source.opened, node_defs)
-                        # It may have downloaded models ComfyUI now lists.
-                        node_defs = node_definitions(self.comfy, self.reporter) or node_defs
-                return
         specs = " ".join(source.opened.spec for source in pending)
         if len(pending) == 1 and pending[0].opened.name:
             specs += f" --name {pending[0].opened.name}"
-        if method == MANUAL:
-            fix = f"restart ComfyUI yourself, then cg setup {specs}"
-        else:
-            fix = f"cg setup {specs} --restart"
-        workflows = ",".join(source.opened.workflow_id for source in pending)
-        url = self.comfy.url
-        self.reporter.item("RESTART_NEEDED", url, workflows=workflows, method=method, fix=fix)
+        restart = _restart_once(
+            self.config,
+            self.comfy,
+            {source.opened.workflow_id: source.classes for source in pending},
+            self.reporter,
+            consent=consent,
+            force=force,
+            rerun=f"cg setup {specs}",
+        )
+        if restart.needed is not None:
+            self.reporter.item(restart.needed.code, restart.needed.subject, **restart.needed.fields)
+        node_defs = restart.node_defs
         for source in pending:
-            fields = {"source": source.opened.spec}
-            outcomes[source.index] = _Outcome(
-                "RESTART_PENDING", source.opened.workflow_id, fields, ExitCode.OK
-            )
+            if restart.needed is not None:
+                fields = {"source": source.opened.spec}
+                outcomes[source.index] = _Outcome(
+                    "RESTART_PENDING", source.opened.workflow_id, fields, ExitCode.OK
+                )
+            elif node_defs is None:
+                outcomes[source.index] = _failed(source.opened, restart.code)
+            elif any(cls not in node_defs for cls in source.classes):
+                outcomes[source.index] = _failed(source.opened, ExitCode.ERROR)
+            else:
+                outcomes[source.index] = self.finish(source.opened, node_defs)
+                # It may have downloaded models ComfyUI now lists.
+                node_defs = node_definitions(self.comfy, self.reporter) or node_defs
+
+
+@dataclass(frozen=True)
+class _Restart:
+    """How the one restart for new Node packs went."""
+
+    code: ExitCode = ExitCode.OK
+    node_defs: dict[str, Any] | None = None
+    """ComfyUI's node definitions after the restart; None when it did not restart."""
+    needed: Item | None = None
+    """No restart: the `RESTART_NEEDED` line to print; the Workflows wait for one."""
+
+
+def _restart_once(
+    config: Config,
+    comfy: ComfyClient,
+    waiting: Mapping[str, list[str]],
+    reporter: Reporter,
+    *,
+    consent: bool,
+    force: bool,
+    rerun: str | None,
+) -> _Restart:
+    """One restart of ComfyUI for the Node packs of `waiting` (Workflow -> its new classes).
+
+    Only with consent (`--restart`) and when `cg` can restart this ComfyUI;
+    otherwise the `RESTART_NEEDED <url> workflows= method=cg|manual fix=` line it
+    returns says how to go on: `method=manual` when the user must restart ComfyUI themselves
+    (known up front, or found on trying), then run `rerun` again (or nothing more
+    when `rerun` is None); `method=cg` when `rerun --restart` (or `cg restart`) will.
+    """
+    method = "cg" if can_restart(config, comfy) else MANUAL
+    if consent and method != MANUAL:
+        classes = sorted({cls for found in waiting.values() for cls in found})
+        code, node_defs = reload_nodes(config, comfy, classes, reporter, force=force)
+        if code != MANUAL:
+            return _Restart(code, node_defs)
+        method = MANUAL
+    if method == MANUAL:
+        fix = "restart ComfyUI yourself" + (f", then {rerun}" if rerun else "")
+    else:
+        fix = f"{rerun} --restart" if rerun else "cg restart"
+    fields = {"workflows": ",".join(waiting), "method": method, "fix": fix}
+    return _Restart(needed=Item("RESTART_NEEDED", comfy.url, fields))
 
 
 def setup_workflow(
@@ -805,16 +842,16 @@ def setup_from_manifest(
     code, waiting = _recreate_node_packs(config, comfy, folders, node_defs, reporter, stdin=stdin)
     if code != ExitCode.OK:
         return code
-    method = "cg"
-    if waiting and restart:
-        classes = sorted({cls for found in waiting.values() for cls in found})
-        reloaded, fresh = reload_nodes(config, comfy, classes, reporter, force=force)
-        if reloaded == MANUAL:
-            method = MANUAL
-        elif reloaded != ExitCode.OK or fresh is None:
-            return reloaded
-        else:
-            node_defs, waiting = fresh, {}
+    needed = None
+    if waiting:
+        restarted = _restart_once(
+            config, comfy, waiting, reporter, consent=restart, force=force, rerun=None
+        )
+        needed = restarted.needed
+        if needed is None:
+            if restarted.code != ExitCode.OK or restarted.node_defs is None:
+                return restarted.code
+            node_defs = restarted.node_defs
     worst = ExitCode.OK
     for folder in folders:
         try:
@@ -855,10 +892,8 @@ def setup_from_manifest(
             worst = worst or prepared.code
             continue
         reporter.item("RECREATED", folder.id, models=str(len(requirements)))
-    if waiting:
-        fix = "restart ComfyUI yourself" if method == MANUAL else "cg restart"
-        workflows = ",".join(waiting)
-        reporter.item("RESTART_NEEDED", comfy.url, workflows=workflows, method=method, fix=fix)
+    if needed is not None:
+        reporter.item(needed.code, needed.subject, **needed.fields)
     return worst
 
 

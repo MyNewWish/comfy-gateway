@@ -42,6 +42,17 @@ MANUAL: Final = "manual"
 """`try_restart`'s answer when `cg` has no way to restart this ComfyUI: the user must."""
 
 
+def can_restart(config: Config, comfy: ComfyClient) -> bool:
+    """Whether `cg` has a way to restart this ComfyUI, as far as is known without trying.
+
+    Not a remote ComfyUI, nor one without ComfyUI-Manager when no `COMFY_LAUNCHER`
+    is set. A Manager that cannot be asked counts as there: trying tells.
+    """
+    if config.comfy_is_remote:
+        return False
+    return bool(config.comfy_launcher) or comfy.has_manager() is not False
+
+
 def restart_comfy(
     config: Config,
     reporter: Reporter,

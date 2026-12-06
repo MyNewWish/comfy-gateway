@@ -26,6 +26,8 @@ from comfy_gateway.config import is_local_url
 HEALTH_TIMEOUT = 3.0
 MANAGER_REBOOT_PATHS = ("/api/manager/reboot", "/manager/reboot", "/v2/manager/reboot")
 """ComfyUI-Manager's reboot route, newest first (older Managers have no `/api` prefix)."""
+MANAGER_VERSION_PATHS = ("/api/manager/version", "/manager/version", "/v2/manager/version")
+"""ComfyUI-Manager's version route: asking it changes nothing."""
 
 
 class State(str, Enum):
@@ -242,6 +244,18 @@ class ComfyClient:
                 continue
             except ComfyUnavailable:
                 return True
+            return True
+        return False
+
+    def has_manager(self) -> bool | None:
+        """Whether ComfyUI-Manager is installed, asked without rebooting; None when unknown."""
+        for path in MANAGER_VERSION_PATHS:
+            try:
+                self._get_bytes(path)
+            except ComfyRejected:
+                continue
+            except ComfyUnavailable:
+                return None
             return True
         return False
 

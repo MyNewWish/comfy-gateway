@@ -250,6 +250,34 @@ def test_a_comfyui_cg_cannot_restart_gets_method_manual_and_keeps_running(
     assert lines(out, "RESTART_PENDING") == [f"RESTART_PENDING fancy source={source}"]
 
 
+def test_method_manual_is_reported_without_restart_when_cg_cannot_restart_comfyui(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy: FakeComfy,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # No ComfyUI-Manager and no COMFY_LAUNCHER: `--restart` would not help.
+    env = project / ".env"
+    kept = [line for line in env.read_text().splitlines() if not line.startswith("COMFY_LAUNCHER")]
+    env.write_text("\n".join(kept) + "\n")
+    monkeypatch.delenv("COMFY_LAUNCHER", raising=False)
+    fake_comfy.configure(manager=False)
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+    source = fancy_source(tmp_path)
+
+    code = main(["setup", str(source)])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert not reboots(fake_comfy)
+    fix = f"restart ComfyUI yourself, then cg setup {source}"
+    assert lines(out, "RESTART_NEEDED") == [
+        f"RESTART_NEEDED {fake_comfy.url} workflows=fancy method=manual fix={json.dumps(fix)}"
+    ]
+
+
 def test_torch_family_requirements_are_never_installed(
     project: Path,
     fancy_pack: None,
