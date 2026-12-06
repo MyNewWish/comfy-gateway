@@ -73,8 +73,11 @@ class FakeComfy:
 
     @property
     def pid(self) -> int | None:
-        pid_file = self.root / comfy_module.PID_FILE
-        return int(pid_file.read_text()) if pid_file.exists() else None
+        """The running fake's pid; None while a (re)launching one has yet to write it."""
+        try:
+            return int((self.root / comfy_module.PID_FILE).read_text())
+        except (OSError, ValueError):
+            return None
 
     def start(self) -> None:
         """Start it as the gateway would, through the launcher script, and wait until up."""
@@ -125,8 +128,10 @@ class FakeComfy:
     def requests(self, path: str | None = None) -> list[dict[str, Any]]:
         """Requests the fake has received (method, path, query, json), oldest first."""
         log = self.root / comfy_module.REQUEST_LOG
-        lines = log.read_text().splitlines() if log.exists() else []
-        entries = [json.loads(line) for line in lines]
+        text = log.read_text() if log.exists() else ""
+        # A line the fake is still writing has no newline yet; it is read next time.
+        complete = text[: text.rfind("\n") + 1]
+        entries = [json.loads(line) for line in complete.splitlines()]
         return [e for e in entries if path is None or e["path"] == path]
 
     def add_template(self, name: str, workflow: dict[str, Any]) -> Path:

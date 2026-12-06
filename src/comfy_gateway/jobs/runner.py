@@ -40,6 +40,10 @@ FILE_KEYS = ("images", "gifs", "videos", "video", "audio", "3d", "mesh", "files"
 TERMINAL = ("success", "error", "cancelled")
 HISTORY_POLL_S = 2.0
 LISTEN_TIMEOUT_S = 5.0
+_JOB_LOG_LOCK = threading.Lock()
+DRAIN_S = 5.0
+"""How long a Job the history says is done waits for the websocket to catch up."""
+END_MESSAGES = ("execution_success", "execution_error", "execution_interrupted")
 
 log = logging.getLogger("comfy_gateway.jobs")
 
@@ -117,10 +121,13 @@ class Job:
     def log(self, message: str) -> None:
         """Append a timestamped line to the Job's own `job.log` (and the gateway log)."""
         log.info("job %s: %s", self.id, message)
-        self.folder.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-        with (self.folder / JOB_LOG).open("a", encoding="utf-8") as f:
-            f.write(f"{stamp} {message}\n")
+        # The submitting thread and the websocket listener both log; appends from two
+        # threads can overwrite each other (Windows seeks to the end, then writes).
+        with _JOB_LOG_LOCK:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+            with (self.folder / JOB_LOG).open("a", encoding="utf-8") as f:
+                f.write(f"{stamp} {message}\n")
 
     def save(self) -> None:
         write_json(self.folder / JOB_FILE, self.to_dict())
@@ -157,6 +164,8 @@ class Jobs:
         self._jobs: dict[str, Job] = {}
         self._by_prompt: dict[str, Job] = {}
         self._events: dict[str, threading.Event] = {}
+        self._ended: dict[str, threading.Event] = {}
+        """Set when the websocket says the Job's prompt ended: its progress was all read."""
         self._callbacks: dict[str, Callable[[Progress], None]] = {}
         self._lock = threading.RLock()
         self._listener: _Listener | None = None
@@ -219,6 +228,7 @@ class Jobs:
             self._jobs[job.id] = job
             self._by_prompt[job.prompt_id] = job
             self._events[job.id] = threading.Event()
+            self._ended[job.id] = threading.Event()
             if on_progress is not None:
                 self._callbacks[job.id] = on_progress
         try:
@@ -323,6 +333,7 @@ class Jobs:
             if job is None:
                 return
             event = self._events.get(job.id)
+            ended = self._ended.get(job.id)
             callback = self._callbacks.get(job.id)
         kind = message.get("type")
         if kind == "execution_start" and job.status == "queued":
@@ -335,25 +346,40 @@ class Jobs:
             if callback is not None:
                 node = body.get("node")
                 callback(Progress(job, value, top, str(node) if node else None))
-        elif event is not None and (
-            kind in ("execution_success", "execution_error", "execution_interrupted")
-            or (kind == "executing" and body.get("node") is None)
-        ):
-            event.set()
+        elif kind in END_MESSAGES or (kind == "executing" and body.get("node") is None):
+            if ended is not None:
+                ended.set()
+            if event is not None:
+                event.set()
 
     def _forget(self, job: Job) -> None:
         with self._lock:
             self._by_prompt.pop(job.prompt_id, None)
             self._callbacks.pop(job.id, None)
+            self._ended.pop(job.id, None)
             event = self._events.pop(job.id, None)
         if event is not None:
             event.set()
+
+    def _drain(self, job: Job) -> None:
+        """Let the websocket deliver the Job's last progress before the Job finishes.
+
+        ComfyUI writes the history before it sends the end message, and the listener
+        may still be reading messages sent before both; while it is connected, wait
+        (at most DRAIN_S) until it reads the end message.
+        """
+        with self._lock:
+            ended = self._ended.get(job.id)
+            listener = self._listener
+        if ended is not None and listener is not None and listener.connected.is_set():
+            ended.wait(DRAIN_S)
 
     def _check_history(self, job: Job) -> bool:
         """Finish `job` from ComfyUI's history if its prompt is done."""
         entry = self.client.history(job.prompt_id)
         if entry is None:
             return False
+        self._drain(job)
         with self._lock:
             if job.done:
                 return True

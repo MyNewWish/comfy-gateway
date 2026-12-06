@@ -6,6 +6,7 @@ against the fake ComfyUI (and the fake internet for URL inputs).
 
 import base64
 import json
+import threading
 import time
 import urllib.request
 from collections.abc import Iterator
@@ -15,7 +16,7 @@ from typing import Any
 import pytest
 
 from comfy_gateway.config import Config
-from comfy_gateway.jobs import JOB_FILE, JobError, Jobs
+from comfy_gateway.jobs import JOB_FILE, JobError, Jobs, runner
 from fakes.internet import FakeInternet
 from fakes.plugin import FakeComfy
 from test_validate_cli import add_workflow
@@ -135,6 +136,47 @@ def test_outputs_go_to_a_dated_job_folder_with_job_json(jobs: Jobs, project_dir:
 
 
 def test_progress_arrives_over_the_websocket(jobs: Jobs) -> None:
+    seen: list[tuple[int, int]] = []
+
+    job = jobs.run(
+        "txt2img", {"prompt": "a cat"}, on_progress=lambda p: seen.append((p.value, p.max))
+    )
+
+    assert job.status == "success"
+    assert seen == [(1, 3), (2, 3), (3, 3)]
+
+
+def test_lines_logged_from_two_threads_at_once_are_all_kept(tmp_path: Path) -> None:
+    # The submitting thread and the websocket listener both log to the same job.log.
+    job = runner.Job("j", "txt2img", tmp_path / "j", {}, None, "p")
+
+    def write(who: str) -> None:
+        for n in range(200):
+            job.log(f"{who} {n}")
+
+    threads = [threading.Thread(target=write, args=(who,)) for who in ("a", "b", "c")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    lines = (job.folder / "job.log").read_text(encoding="utf-8").splitlines()
+    assert sorted(line.split(" ", 1)[1] for line in lines) == sorted(
+        f"{who} {n}" for who in ("a", "b", "c") for n in range(200)
+    )
+
+
+def test_a_job_waits_for_progress_that_lags_behind_comfyuis_history(
+    jobs: Jobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The history says done before the gateway has read the websocket messages before it.
+    dispatch = runner._Listener._dispatch  # pyright: ignore[reportPrivateUsage]
+
+    def slow(self: Any, raw: str | bytes) -> None:
+        time.sleep(0.2)
+        dispatch(self, raw)
+
+    monkeypatch.setattr(runner._Listener, "_dispatch", slow)  # pyright: ignore[reportPrivateUsage]
     seen: list[tuple[int, int]] = []
 
     job = jobs.run(
