@@ -1,0 +1,88 @@
+{
+  "id": "music3",
+  "kind": "audio",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "description": "style caption in prose: genre, tempo feel, instruments, the voice and how it sings, mood, how the song builds",
+      "binds": [
+        {
+          "to": "4.caption",
+          "title": "Caption and Lyrics"
+        }
+      ]
+    },
+    "lyrics": {
+      "type": "string",
+      "default": "[Instrumental]",
+      "description": "the words to sing, with section tags such as [Verse] and [Chorus] on their own lines; [Instrumental] for no vocals",
+      "binds": [
+        {
+          "to": "4.lyrics",
+          "title": "Caption and Lyrics"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 60,
+      "min": 5,
+      "max": 300,
+      "description": "seconds of audio; the song itself ends when its lyrics do, so write enough lyrics to fill it",
+      "binds": [
+        {
+          "to": "4.max_duration",
+          "title": "Caption and Lyrics"
+        },
+        {
+          "to": "6.seconds",
+          "title": "Empty Music Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "4.seed",
+          "title": "Caption and Lyrics"
+        },
+        {
+          "to": "7.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 30,
+      "min": 1,
+      "max": 100,
+      "binds": [
+        {
+          "to": "7.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "9",
+      "type": "audio",
+      "name": "audio"
+    }
+  ],
+  "prompt_guide": "MiniMax Music-3 writes full songs with clearly sung words. prompt is the style caption, written as prose rather than tags: genre, tempo feel, instruments, the voice and how it sings, mood and how the song builds (\"Warm neo-soul, slow and loose. Live drums behind the beat, Rhodes chords, round bass. A soft female lead vocal, close and breathy. Late night, intimate.\"). Put the words to sing in lyrics, one sung line per line, and mark the parts with tags on their own lines: [Intro], [Verse], [Chorus], [Bridge], [Instrumental], [Outro]; the tags shape the song, the words carry its mood. Use \"[Instrumental]\" alone for no vocals. The song's length follows its lyrics: duration is the length of the audio in seconds (up to 300), so write full verses and choruses to fill it; a song whose lyrics end early fades into a quiet tail. The same Params and seed give the same song; a new seed gives a new take.",
+  "test": {
+    "overrides": {
+      "prompt": "Upbeat synth pop, bright pads, punchy drums, a clear female lead vocal, catchy and energetic.",
+      "lyrics": "[Verse]\nNeon lights across the street\nCity humming to the beat\nEvery window shining bright\nWe keep dancing through the night\n\n[Chorus]\nTurn it up and let it play\nWe were born to feel this way\nTurn it up and let it play\nWe keep dancing till the day\n\n[Verse]\nSilver skyline, open road\nEvery heartbeat, every code\nHold my hand and hold it tight\nWe keep dancing through the night\n\n[Chorus]\nTurn it up and let it play\nWe were born to feel this way\nTurn it up and let it play\nWe keep dancing till the day",
+      "steps": 10
+    }
+  }
+}
