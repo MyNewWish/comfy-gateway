@@ -152,11 +152,12 @@ def _sized(loaded: Mapping, width: float, height: float) -> dict[str, int]:
 
 
 def _fit(loaded: Mapping, name: str, value: float) -> int:
+    """`value` rounded down to the Param's `multiple_of`, within its `max`, yet never
+    below its `min` nor under one multiple (when none fits, the Mapping says why)."""
     param = loaded.params[name]
-    step = param.multiple_of or 1
-    out = max(step, int(value // step) * step)
-    if param.max is not None and out > param.max:
-        out = int(param.max // step) * step
-    if param.min is not None and out < param.min:
-        out = -int(-param.min // step) * step
-    return out
+    step = int(param.multiple_of or 1)
+    out = int(value // step) * step
+    if param.max is not None:
+        out = min(out, int(param.max // step) * step)
+    lowest = step if param.min is None else max(step, -int(-param.min // step) * step)
+    return max(out, lowest)

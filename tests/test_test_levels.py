@@ -254,6 +254,24 @@ def test_level_sizes_stay_within_the_params_limits(
     assert inputs_sent(fake_comfy, "width", "height")[-1] == (1536, 1200)
 
 
+def test_a_level_never_sends_a_size_of_zero(
+    project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = add_workflow(project, "txt2img")
+    data = read_mapping(folder)
+    data["params"]["width"].update({"min": None, "max": 4, "multiple_of": 8})
+    write_mapping(folder, data)
+
+    code = main(["test", "txt2img", "--level", "standard"])
+
+    out = capsys.readouterr().out
+    # No multiple of 8 fits under 4: the level asks for one multiple, which the
+    # Mapping refuses, rather than an empty image.
+    assert code == ExitCode.TEST_FAILED, out
+    assert not [w for w, _ in inputs_sent(fake_comfy, "width", "height") if w == 0]
+    assert "width: 8 is above the maximum 4" in out
+
+
 def test_a_predefined_template_is_sized_for_the_task_its_template_serves(
     project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
 ) -> None:
