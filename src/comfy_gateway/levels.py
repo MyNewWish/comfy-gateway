@@ -8,7 +8,9 @@
   (audio has no large run).
 
 Overrides set only the Params the Workflow has (`duration`, `width`, `height`),
-on top of the Mapping's test overrides. Sizes keep the shape of the Workflow's
+on top of the Mapping's test overrides. `standard` and `full` are reference runs:
+they also drop the Mapping's test override of `steps`, so the Workflow runs its
+default steps and its times compare with real Jobs. Sizes keep the shape of the Workflow's
 default width and height, rounded to each Param's `multiple_of` and kept within
 its `min`/`max`.
 """
@@ -16,16 +18,16 @@ its `min`/`max`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final, Literal
 
 from comfy_gateway import templates
-from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import Mapping
-from comfy_gateway.sources.read import TEMPLATE_PREFIX
-from comfy_gateway.workflows import MANIFEST_FILE, WorkflowFolder
+from comfy_gateway.workflows import WorkflowFolder
 
-LEVELS = ("skip", "quick", "standard", "full")
-SKIP = "skip"
+Level = Literal["skip", "quick", "standard", "full"]
+"""A Test level."""
+LEVELS: tuple[Level, ...] = ("skip", "quick", "standard", "full")
+SKIP: Final = "skip"
 
 REFERENCE_VIDEO_S = 5
 REFERENCE_VIDEO_LONG_SIDE = 768
@@ -36,6 +38,8 @@ QUICK_IMAGE_LONG_SIDE = 1024
 QUICK_AUDIO_S = 5
 LARGE_VIDEO_BOX = (1920, 1080)
 LARGE_IMAGE = (2048, 2048)
+REFERENCE_DEFAULTS = ("steps",)
+"""Params a reference run (`standard`, `full`) leaves at the Workflow's default."""
 
 
 @dataclass(frozen=True)
@@ -44,9 +48,16 @@ class LevelPlan:
 
     overrides: dict[str, Any]
     large: dict[str, Any] | None = None
+    defaults: tuple[str, ...] = ()
+    """Params left at the Workflow's default, whatever the Mapping's test overrides say."""
+
+    def request(self, test_overrides: dict[str, Any]) -> dict[str, Any]:
+        """The main run's request: the Mapping's test overrides, then this level's."""
+        kept = {k: v for k, v in test_overrides.items() if k not in self.defaults}
+        return {**kept, **self.overrides}
 
 
-def plan(level: str, task: str | None, loaded: Mapping) -> LevelPlan:
+def plan(level: Level, task: str | None, loaded: Mapping) -> LevelPlan:
     """What `level` sets for a Workflow serving `task` (nothing when it has no Task)."""
     media = task.partition("2")[2] if task else ""
     if level == "quick":
@@ -69,22 +80,26 @@ def plan(level: str, task: str | None, loaded: Mapping) -> LevelPlan:
             "video": {"duration": REFERENCE_VIDEO_S, **_fit_box(loaded, LARGE_VIDEO_BOX)},
             "image": _exact(loaded, LARGE_IMAGE),
         }.get(media)
-    return LevelPlan(_known(loaded, standard), _known(loaded, large) if large else None)
+    return LevelPlan(
+        _known(loaded, standard), _known(loaded, large) if large else None, REFERENCE_DEFAULTS
+    )
+
+
+def default_level(spec: str) -> Level:
+    """The Test level of a Source set up, or a Workflow tested, without a level.
+
+    `standard` (the Task's reference job) for a Predefined Template, whose run
+    time feeds the comparison; `quick` for a Custom Workflow (ComfyUI's official
+    templates included), which only needs to prove it runs.
+    """
+    return "standard" if templates.named_by(spec) else "quick"
 
 
 def workflow_task(folder: WorkflowFolder, loaded: Mapping) -> str | None:
     """The Task a Test run sizes for: the Mapping's first Task, else its Template's."""
     tasks = loaded.tasks
     if not tasks:
-        try:
-            spec = Manifest.load(folder.path / MANIFEST_FILE).source_spec
-        except ManifestError:
-            spec = ""
-        template = (
-            templates.find(spec[len(TEMPLATE_PREFIX) :])
-            if spec.startswith(TEMPLATE_PREFIX)
-            else None
-        )
+        template = templates.named_by(folder.source_spec())
         tasks = template.tasks if template else []
     return tasks[0] if tasks else None
 
@@ -139,11 +154,12 @@ def _sized(loaded: Mapping, width: float, height: float) -> dict[str, int]:
 
 
 def _fit(loaded: Mapping, name: str, value: float) -> int:
+    """`value` rounded down to the Param's `multiple_of`, within its `max`, yet never
+    below its `min` nor under one multiple (when none fits, the Mapping says why)."""
     param = loaded.params[name]
-    step = param.multiple_of or 1
-    out = max(step, int(value // step) * step)
-    if param.max is not None and out > param.max:
-        out = int(param.max // step) * step
-    if param.min is not None and out < param.min:
-        out = -int(-param.min // step) * step
-    return out
+    step = int(param.multiple_of or 1)
+    out = int(value // step) * step
+    if param.max is not None:
+        out = min(out, int(param.max // step) * step)
+    lowest = step if param.min is None else max(step, -int(-param.min // step) * step)
+    return max(out, lowest)

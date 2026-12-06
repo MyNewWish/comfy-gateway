@@ -115,15 +115,17 @@ async def test_models_mark_untested_workflows_and_still_serve_them(
 ) -> None:
     monkeypatch.setenv("CG_PROJECT_DIR", str(project))
     assert main(["test", "txt2img", "--level", "quick"]) == ExitCode.OK, capsys.readouterr().out
+    assert main(["test", "music", "--level", "skip"]) == ExitCode.OK, capsys.readouterr().out
 
     listed = (await fetch(client, f"{BASE}/v1/models")).json()["data"]
     music = (await fetch(client, f"{BASE}/v1/models/music")).json()
 
-    # Every Workflow is still listed (served); only txt2img passed a test level.
+    # Every Workflow is still listed (served); only the skipped one is untested. The
+    # others were set up before test levels were recorded: unknown, not untested.
     assert {m["id"]: m["untested"] for m in listed} == {
-        "caption": True,
-        "clip": True,
-        "edit": True,
+        "caption": False,
+        "clip": False,
+        "edit": False,
         "music": True,
         "txt2img": False,
     }

@@ -13,12 +13,12 @@ from comfy_gateway import __version__
 from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
 from comfy_gateway.levels import LEVELS
+from comfy_gateway.mapping.schema import TASKS
 from comfy_gateway.models_cmd import list_models
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.restart import RESTART_TIMEOUT, restart_command
 from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
-from comfy_gateway.templates import TASKS
 from comfy_gateway.templates_cmd import list_templates
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.trust_cmd import approve, inspect_nodes
@@ -99,7 +99,7 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[common],
         help="turn a workflow file, Template or URL into a Workflow and test it",
         description="Read a Source (a UI- or API-format workflow file, template:<name> for "
-        "a curated Template (see `cg templates`) or one of ComfyUI's official templates, "
+        "a Predefined Template (see `cg templates`) or one of ComfyUI's official templates, "
         "or a URL to JSON, a GitHub or Hugging Face "
         "file, or a PNG/WebP with an embedded workflow), write its Workflow folder, "
         "generate and validate the Mapping, and run a Test run. With several Sources, "
@@ -196,7 +196,8 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=LEVELS,
         help="skip (mark untested), quick (video 1 s, image about 1K, audio 5 s), standard "
         "(the Task's reference job) or full (standard, then a large run); a passed level is "
-        "recorded in the Workflow folder. Without it, only the Mapping's test overrides apply",
+        "recorded in the Workflow folder. Default: standard for a Predefined Template, quick "
+        "for a Custom Workflow",
     )
     test.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each Job (default 600)"

@@ -81,6 +81,13 @@ class Manifest:
         spec = cast(dict[str, Any], source).get("spec") if isinstance(source, dict) else None
         return spec if isinstance(spec, str) else ""
 
+    @property
+    def source_version(self) -> str | None:
+        """The Predefined Template `version` set up (None before versions were recorded)."""
+        source: Any = self.data.get("source")
+        version = cast(dict[str, Any], source).get("version") if isinstance(source, dict) else None
+        return version if isinstance(version, str) else None
+
     def set_source(self, spec: str, version: str | None = None) -> None:
         """Record what the Workflow was set up from, with a Predefined Template's `version`."""
         self.data["source"] = {"spec": spec, **({"version": version} if version else {})}

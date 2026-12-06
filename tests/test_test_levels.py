@@ -66,6 +66,31 @@ def test_each_level_sends_its_image_size_to_comfyui(
     assert out.splitlines()[-1].startswith(f"PASS txt2img level={level} dir=")
 
 
+@pytest.mark.parametrize(
+    ("level", "steps"),
+    [
+        # quick keeps the generated Mapping's one-step test override; the reference
+        # runs use the Workflow's default 20 steps, so their times are comparable.
+        ("quick", [1, 1]),
+        ("standard", [20, 20]),
+        ("full", [20, 20, 20]),
+    ],
+)
+def test_reference_levels_run_the_workflows_default_steps(
+    project: Path,
+    fake_comfy: FakeComfy,
+    capsys: pytest.CaptureFixture[str],
+    level: str,
+    steps: list[int],
+) -> None:
+    add_workflow(project, "txt2img")
+
+    code = main(["test", "txt2img", "--level", level])
+
+    assert code == ExitCode.OK, capsys.readouterr().out
+    assert [s for (s,) in inputs_sent(fake_comfy, "steps")] == steps
+
+
 def add_video_workflow(project: Path) -> Path:
     """A text2video Workflow, 640x360 by default, whose frame count follows `duration` (8 fps)."""
     folder = add_workflow(project, "clip", "video")
@@ -164,14 +189,34 @@ def test_a_failed_test_run_does_not_record_its_level(
     assert recorded_level(project, "txt2img") == "quick"
 
 
-def test_without_a_level_only_the_mappings_test_overrides_apply_and_nothing_is_recorded(
+def test_without_a_level_a_custom_workflow_is_tested_and_recorded_at_quick(
     project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
 ) -> None:
     add_workflow(project, "txt2img")
 
-    assert main(["test", "txt2img"]) == ExitCode.OK, capsys.readouterr().out
-    assert inputs_sent(fake_comfy, "width", "height") == [(256, 256), (256, 256)]
-    assert recorded_level(project, "txt2img") is None
+    code = main(["test", "txt2img"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert inputs_sent(fake_comfy, "width", "height") == [(680, 1024), (680, 1024)]
+    assert out.splitlines()[-1].startswith("PASS txt2img level=quick dir=")
+    assert recorded_level(project, "txt2img") == "quick"
+
+
+def test_without_a_level_a_predefined_template_is_tested_and_recorded_at_standard(
+    project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
+) -> None:
+    install_models(fake_comfy, "z-image-turbo")
+    code = main(["setup", "template:z-image-turbo", "--test", "skip"])
+    assert code == ExitCode.OK, capsys.readouterr().out
+
+    code = main(["test", "z-image-turbo"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert inputs_sent(fake_comfy, "width", "height") == [(1024, 1024), (1024, 1024)]
+    assert out.splitlines()[-1].startswith("PASS z-image-turbo level=standard dir=")
+    assert recorded_level(project, "z-image-turbo") == "standard"
 
 
 def test_full_reports_a_large_run_out_of_memory_without_failing_the_workflow(
@@ -207,6 +252,24 @@ def test_level_sizes_stay_within_the_params_limits(
     assert code == ExitCode.OK, capsys.readouterr().out
     # 2048x2048 asked; the width Param stops at 1536, the height at 1200 (a multiple of 8).
     assert inputs_sent(fake_comfy, "width", "height")[-1] == (1536, 1200)
+
+
+def test_a_level_never_sends_a_size_of_zero(
+    project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = add_workflow(project, "txt2img")
+    data = read_mapping(folder)
+    data["params"]["width"].update({"min": None, "max": 4, "multiple_of": 8})
+    write_mapping(folder, data)
+
+    code = main(["test", "txt2img", "--level", "standard"])
+
+    out = capsys.readouterr().out
+    # No multiple of 8 fits under 4: the level asks for one multiple, which the
+    # Mapping refuses, rather than an empty image.
+    assert code == ExitCode.TEST_FAILED, out
+    assert not [w for w, _ in inputs_sent(fake_comfy, "width", "height") if w == 0]
+    assert "width: 8 is above the maximum 4" in out
 
 
 def test_a_predefined_template_is_sized_for_the_task_its_template_serves(

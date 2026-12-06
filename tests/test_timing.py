@@ -45,9 +45,8 @@ def test_a_test_run_records_each_jobs_seconds_and_cost_params(
     for job in jobs:
         assert isinstance(job["seconds"], (int, float))
         assert job["seconds"] >= 0
-        # The generated Mapping's test overrides set steps to 1; prompt and seed do not
-        # decide cost.
-        assert job["cost"] == {"width": 1024, "height": 1024, "steps": 1}
+        # standard runs the Workflow's default 20 steps; prompt and seed do not decide cost.
+        assert job["cost"] == {"width": 1024, "height": 1024, "steps": 20}
 
 
 def test_a_custom_workflow_never_run_at_its_reference_job_is_not_measured(
@@ -72,7 +71,13 @@ def test_a_standard_test_run_gives_a_custom_workflow_its_measured_time(
 
 
 def record_job(
-    project: Path, where: str, workflow: str, seconds: float, size: int, status: str = "success"
+    project: Path,
+    where: str,
+    workflow: str,
+    seconds: float,
+    size: int,
+    status: str = "success",
+    steps: int = 20,
 ) -> None:
     """A `job.json` as a past Job left it, under `test-runs/` or `outputs/`."""
     n = len(list((project / "data").glob("**/job.json")))
@@ -86,9 +91,9 @@ def record_job(
         "id": f"job-{n}",
         "workflow": workflow,
         "status": status,
-        "params": {"prompt": "a cat", "width": size, "height": size, "steps": 20},
+        "params": {"prompt": "a cat", "width": size, "height": size, "steps": steps},
         "seconds": seconds,
-        "cost": {"width": size, "height": size, "steps": 20},
+        "cost": {"width": size, "height": size, "steps": steps},
     }
     (folder / "job.json").write_text(json.dumps(job))
 
@@ -105,6 +110,7 @@ def test_the_time_is_the_median_of_successful_runs_within_12_percent_of_the_refe
     record_job(project, "outputs", "txt2img", 900, 1200)  # +17%: too big.
     record_job(project, "outputs", "txt2img", 2, 1024, status="error")
     record_job(project, "outputs", "other", 3, 1024)  # Another Workflow.
+    record_job(project, "outputs", "txt2img", 4, 1024, steps=1)  # Not the default 20 steps.
 
     assert main(["templates"]) == ExitCode.OK
     assert rows(capsys.readouterr().out)["txt2img"]["time"] == "25"

@@ -304,6 +304,13 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         asyncio.get_running_loop().call_later(0.2, _relaunch, state)
         return web.Response(status=200)
 
+    async def manager_version(_: web.Request) -> web.Response:
+        if not state.manager:
+            raise web.HTTPNotFound()
+        return web.Response(text="V3.0")
+
+    routes.get("/manager/version")(manager_version)
+    routes.get("/api/manager/version")(manager_version)
     routes.post("/manager/reboot")(reboot)
     routes.get("/manager/reboot")(reboot)
     routes.post("/api/manager/reboot")(reboot)

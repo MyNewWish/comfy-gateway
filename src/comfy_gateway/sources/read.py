@@ -23,8 +23,8 @@ from comfy_gateway.sources.convert import (
     ui_nodes,
     ui_to_api,
 )
+from comfy_gateway.templates import TEMPLATE_PREFIX
 
-TEMPLATE_PREFIX = "template:"
 TEMPLATES_REPO = "Comfy-Org/workflow_templates"
 """Where ComfyUI's official templates live when the running ComfyUI does not ship one."""
 MAX_SOURCE_BYTES = 64 * 2**20
@@ -56,9 +56,9 @@ class Source:
     """A suggested Workflow id."""
     model_links: tuple[ModelLink, ...] = field(default=())
     mapping: dict[str, Any] | None = None
-    """A curated Template's hand-written Mapping, used instead of a generated one."""
+    """A Predefined Template's hand-written Mapping, used instead of a generated one."""
     fixtures: tuple[Path, ...] = field(default=())
-    """A curated Template's reference inputs for its Test run (`<param>.<ext>`)."""
+    """A Predefined Template's reference inputs for its Test run (`<param>.<ext>`)."""
     version: str | None = None
     """A Predefined Template's `version`, recorded in the Manifest to detect updates."""
 
@@ -124,7 +124,7 @@ def raw_url(url: str, config: Config) -> str:
 
 
 def _template(spec: str, name: str, config: Config) -> Source:
-    """A curated Template, else one of ComfyUI's official templates (running ComfyUI, then repo)."""
+    """A Predefined Template, else one of ComfyUI's official templates (ComfyUI, then repo)."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
         raise SourceError(f"not a template name: {name!r}")
     template = templates.find(name)

@@ -1,4 +1,4 @@
-"""The real-GPU suite: every curated Template sets up and passes its Test run on a real ComfyUI.
+"""The real-GPU suite: every Predefined Template sets up and passes its Test run on a real ComfyUI.
 
 Opt-in only (`uv run pytest -m gpu`); never part of CI. It downloads tens of GB of models
 into the real ComfyUI's model folders (with SHA-256 checks) and runs them on the GPU.
@@ -22,9 +22,9 @@ import pytest
 
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
-from comfy_gateway.templates import curated
+from comfy_gateway.templates import predefined
 
-TEMPLATES = [t.name for t in curated()]
+TEMPLATES = [t.name for t in predefined()]
 SELECTED = [
     name
     for name in TEMPLATES

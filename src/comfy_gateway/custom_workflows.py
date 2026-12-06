@@ -1,9 +1,12 @@
 """The custom section of `cg templates`: the user's installed Custom Workflows.
 
-One `TEMPLATE <id> section=custom tasks= kind= source=` line per installed
+One `TEMPLATE <id> section=custom tasks= kind= source= state= [remaining=] size=
+need_gb= [gpu_gb=] rating= [note=] requires= [licence=] time=` line per installed
 Workflow that was not set up from a Predefined Template, with the Tasks from
-its Mapping (guessed at setup, corrected by the user), never a label, and its
-measured `time` (`comfy_gateway.timing`) or `not_measured`; then a
+its Mapping (guessed at setup, corrected by the user), never a label, the model
+fields of its Manifest (`comfy_gateway.model_fit`; rated `insufficient`, hidden
+unless `--all`), and its measured `time` (`comfy_gateway.timing`) or
+`not_measured`; then a
 `TEMPLATE bring-your-own section=custom source=<file-or-url>` entry. Reads only
 the Project folder, so it works with ComfyUI down, and outside a Project lists
 only the bring-your-own entry.
@@ -15,15 +18,22 @@ from comfy_gateway import templates
 from comfy_gateway.config import Config, ConfigError
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
+from comfy_gateway.model_fit import Machine, fit, manifest_models
 from comfy_gateway.output import Reporter
-from comfy_gateway.sources.read import TEMPLATE_PREFIX
 from comfy_gateway.timing import RunTimes
 from comfy_gateway.workflows import MANIFEST_FILE, WorkflowFolder, list_workflows
 
 BRING_YOUR_OWN = "bring-your-own"
 
 
-def list_custom(task: str | None, reporter: Reporter, times: RunTimes | None = None) -> None:
+def list_custom(
+    task: str | None,
+    reporter: Reporter,
+    *,
+    show_all: bool = False,
+    machine: Machine | None = None,
+    times: RunTimes | None = None,
+) -> None:
     """Print the custom section, only the Workflows serving `task` when given."""
     try:
         config = Config.load()
@@ -33,9 +43,10 @@ def list_custom(task: str | None, reporter: Reporter, times: RunTimes | None = N
     else:
         folders = list_workflows(config.workflows_dir)
     times = times or RunTimes(config)
+    machine = machine or Machine.probe(config)
     for folder in folders:
-        spec = _source(folder)
-        if spec.startswith(TEMPLATE_PREFIX) and templates.find(spec[len(TEMPLATE_PREFIX) :]):
+        spec = folder.source_spec()
+        if templates.named_by(spec):
             continue
         try:
             loaded = folder.mapping()
@@ -52,6 +63,13 @@ def list_custom(task: str | None, reporter: Reporter, times: RunTimes | None = N
             continue
         if task is not None and task not in loaded.tasks:
             continue
+        try:
+            manifest = Manifest.load(folder.path / MANIFEST_FILE)
+        except ManifestError:
+            manifest = Manifest()
+        row = fit(manifest_models(manifest), manifest=manifest, installed=True, machine=machine)
+        if row.insufficient and not show_all:
+            continue
         reporter.item(
             "TEMPLATE",
             folder.path.name,
@@ -59,6 +77,7 @@ def list_custom(task: str | None, reporter: Reporter, times: RunTimes | None = N
             tasks=",".join(loaded.tasks),
             kind=loaded.kind,
             source=spec,
+            **row.fields,
             time=times.time(folder),
         )
     reporter.item(
@@ -70,12 +89,3 @@ def list_custom(task: str | None, reporter: Reporter, times: RunTimes | None = N
         description="Set up any ComfyUI workflow file or URL with `cg setup <file-or-url>`; "
         "its Task is guessed from its inputs and outputs.",
     )
-
-
-def _source(folder: WorkflowFolder) -> str:
-    """The Source the Workflow was set up from, as its Manifest records it ("" if unknown)."""
-    try:
-        manifest = Manifest.load(folder.path / MANIFEST_FILE)
-    except ManifestError:
-        return ""
-    return manifest.source_spec

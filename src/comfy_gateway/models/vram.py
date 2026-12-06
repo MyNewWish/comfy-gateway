@@ -11,13 +11,15 @@ It informs and never blocks (`cg setup`, `cg doctor`).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from comfy_gateway.host import Gpu
 from comfy_gateway.manifest import Manifest
 from comfy_gateway.output import GIB, Reporter
 from comfy_gateway.values import as_int
 
+Rating = Literal["ok", "tight", "insufficient", "unknown"]
+"""How a Workflow's models fit this machine's largest GPU (`unknown` without a GPU)."""
 VRAM_OVERHEAD = 1.15
 """Weights plus activations: a GPU with this much more VRAM than the models is `ok`."""
 VRAM_TIGHT = 0.7
@@ -34,8 +36,15 @@ class VramFit:
     need_gb: float
     gpu_gb: float | None
     """This machine's largest GPU, None when no GPU was detected."""
-    rating: str
-    """ok, tight, insufficient, or unknown without a GPU."""
+    rating: Rating
+
+    def fields(self) -> dict[str, str]:
+        """`need_gb= [gpu_gb=] rating=`, as the `VRAM` line and the inventory show them."""
+        fields = {"need_gb": f"{self.need_gb:g}"}
+        if self.gpu_gb is not None:
+            fields["gpu_gb"] = f"{self.gpu_gb:g}"
+        fields["rating"] = self.rating
+        return fields
 
 
 def min_vram_gb(manifest: Manifest) -> float | None:
@@ -54,6 +63,7 @@ def vram_fit(model_bytes: int, override: float | None, gpus: list[Gpu]) -> VramF
     if not gpus:
         return VramFit(need_gb, None, "unknown")
     have_gb = round(max(g.vram_mib for g in gpus) / 1024, 1)
+    rating: Rating
     if have_gb >= need_gb:
         rating = "ok"
     elif have_gb >= need_gb * VRAM_TIGHT:
@@ -68,15 +78,5 @@ def rate_vram(
 ) -> None:
     """Print the `VRAM` line; nothing when neither sizes nor `min_vram_gb` are known."""
     fit = vram_fit(model_bytes, min_vram_gb(manifest), gpus)
-    if fit is None:
-        return
-    if fit.gpu_gb is None:
-        reporter.item("VRAM", workflow_id, need_gb=f"{fit.need_gb:g}", rating=fit.rating)
-        return
-    reporter.item(
-        "VRAM",
-        workflow_id,
-        need_gb=f"{fit.need_gb:g}",
-        gpu_gb=f"{fit.gpu_gb:g}",
-        rating=fit.rating,
-    )
+    if fit is not None:
+        reporter.item("VRAM", workflow_id, **fit.fields())

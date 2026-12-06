@@ -233,7 +233,7 @@ class FakeDisk:
 def fake_disk(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> FakeDisk:
     """Every test but the GPU suite sees a roomy disk, whatever this machine has free.
 
-    Model plans compare download sizes (tens of GB for the curated Templates) with
+    Model plans compare download sizes (tens of GB for the Predefined Templates) with
     free space, so a real disk would make results depend on the machine.
     """
     disk = FakeDisk()

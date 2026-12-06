@@ -24,7 +24,7 @@ The inventory (step 2) works with ComfyUI down; the check (step 4) needs it up.
 1. **Task.** Ask what the user wants to make: `text2image`, `image2image`, `text2video`, `image2video`, `text2audio` or `reference2audio`. A user who already has a workflow file or URL skips to step 3.
 2. **Compare.** Run `cg templates --task text2video` with their Task. Show the `TEMPLATE` lines as one comparison table in two sections:
    - **Predefined** (`section=predefined`): `title`, `label` (`fast`, `balanced`, `best_quality`), `pick_if`, `state` (`installed`, `partial` with `remaining=` bytes, `not_installed`, `unknown`), download `size=` (bytes; show GB), `need_gb=` with `rating=` (`tight` means slower, it offloads), `requires=` (`HF_TOKEN` plus the `licence=` page to accept), `time=` seconds of the reference job on this machine or `not_measured` (say so; never read it as fast), and `update_available=yes` when shown (re-running its setup updates it, keeping Mapping edits).
-   - **Custom** (`section=custom`): the user's installed Custom Workflows (no label) and the `bring-your-own` row for their own file or URL.
+   - **Custom** (`section=custom`): the user's installed Custom Workflows (no label; `state=`, `size=`, `need_gb=`, `rating=`, `requires=` and `time=` as on predefined rows) and the `bring-your-own` row for their own file or URL.
    Templates too big for this GPU are hidden; when the user asks what a bigger card unlocks, add `--all`.
 3. **Picks and Test level, in one question.** Ask which rows to set up (one or several; each row's `source=`, or the user's own file or URL) and the Test level: `skip` (install now, test later), `quick` (video 1 s, image about 1K, audio 5 s), `standard` (the Task's reference job; fills `time=`) or `full` (standard plus a large run). Left out, Predefined Templates run `standard` and others `quick`. One level applies to every pick.
 4. **Check.** `cg setup <source>... --check`. Nothing is downloaded, installed or written. It prints every blocker of every pick, a `DISK total need= free=` line for several picks, then one `BLOCKED <id> blockers=` or `CLEAR <id>` per pick; exit 0 means all clear. Present every blocker in one message, grouped by pick, using **Blockers** below, and collect every answer in one reply. A pick whose blockers the user won't fix is dropped from the list; the others go on. After `.env` or model fixes, run the check once more.
@@ -71,17 +71,17 @@ An Approval is pinned to that commit or SHA-256; a changed pin asks again.
 `cg setup` restarts ComfyUI only with `--restart`, because a restart kills queued prompts. Installed Node packs without it give one `RESTART_NEEDED <url> workflows= method= fix=` after all installs, and those picks end as `RESTART_PENDING`.
 
 - `method=cg`: ask "Restart ComfyUI now? Queued prompts would be lost." On yes run the `fix=` command (setup again with `--restart`, one restart for all picks), adding the step-5 flags (`--test`, `--yes`, `--model`).
-- `method=manual`: `cg` cannot restart this ComfyUI (remote, or no ComfyUI-Manager and no `COMFY_LAUNCHER`). The user restarts it, then run the `fix=` command with the step-5 flags.
+- `method=manual`: `cg` cannot restart this ComfyUI (remote, or no ComfyUI-Manager and no `COMFY_LAUNCHER`), so `--restart` would not help; known up front, so it shows with or without `--restart`. Do not ask about a restart by `cg`: the user restarts it, then run the `fix=` command with the step-5 flags.
 - exit 10 `BUSY <url> running= pending=`: prompts are queued. Ask; on yes add `--force`, else wait.
 
 To restart by hand: `cg restart` (exit 0 `RESTARTED <url> method=`; exit 10 `BUSY`, then `cg restart --force` after a yes; exit 7 `RESTART_TIMEOUT`: ComfyUI's console is in the Data folder's `logs/comfyui.log`).
 
 ## Test run
 
-`cg test <id> --level standard`: two runs with different seeds, outputs checked, at a level as in step 3; a pass records the level. `--level skip` prints `UNTESTED <id>` and marks the Workflow untested.
+`cg test <id> --level standard`: two runs with different seeds, outputs checked, at a level as in step 3 (left out: `standard` for a Predefined Template, `quick` for the rest); a pass records the level. `--level skip` prints `UNTESTED <id>` and marks the Workflow untested.
 
-- exit 0: `PASS <id> [level=] dir=`. `LARGE_RUN_OOM <id> job=` means the `full` large run ran out of memory: relay it as the machine's limit, not a failure.
-- exit 8: `FAIL <id> problems=N dir=` after problem lines:
+- exit 0: `PASS <id> level= dir=`. `LARGE_RUN_OOM <id> job=` means the `full` large run ran out of memory: relay it as the machine's limit, not a failure.
+- exit 8: `FAIL <id> problems=N level= dir=` after problem lines:
   - `MISSING_FIXTURE`: the user puts a sample file at `fixtures/<param>.<ext>` in the Project folder.
   - `WRONG_SIZE`, `WRONG_DURATION`, `SEED_IGNORED`: a Param drives the wrong field; follow **Mapping**.
   - `JOB_FAILED`, `MISSING_OUTPUT`, `WRONG_TYPE`: relay `detail=`; the Job folder is under `dir=`.

@@ -5,7 +5,7 @@
 
 from comfy_gateway.models.catalog import Catalog, CatalogEntry, CatalogError
 from comfy_gateway.models.hf import Candidate, HuggingFace
-from comfy_gateway.models.prepare import Prepared, prepare_models
+from comfy_gateway.models.prepare import DownloadPlan, Prepared, prepare_models
 from comfy_gateway.models.resolve import (
     PICKLE_EXTENSIONS,
     Requirement,
@@ -20,6 +20,7 @@ __all__ = [
     "Catalog",
     "CatalogEntry",
     "CatalogError",
+    "DownloadPlan",
     "HuggingFace",
     "Prepared",
     "Requirement",
