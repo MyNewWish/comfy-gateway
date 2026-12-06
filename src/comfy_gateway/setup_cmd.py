@@ -336,7 +336,7 @@ def open_source(
     except ManifestError as error:
         reporter.item("INVALID_MANIFEST", workflow_id, detail=str(error))
         return ExitCode.ERROR
-    manifest.set_source(spec)
+    manifest.set_source(spec, source.version)
     return OpenedSource(spec, name, source, workflow_id, folder, manifest)
 
 
