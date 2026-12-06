@@ -7,10 +7,19 @@ width/height, audio and video match the requested duration, and the second seed
 changes the output. Both Jobs and a `result.json` are kept in
 `<Data folder>/test-runs/<workflow>/<timestamp>/`.
 
+Every Test run is at a Test level (`comfy_gateway.levels`; without `--level`,
+`standard` for a Predefined Template and `quick` for a Custom Workflow, as
+`cg setup` does): its per-Task overrides are applied after the Mapping's test
+overrides; `full` adds one large run after the two seeds, whose running out of
+memory is reported (`LARGE_RUN_OOM`) but not a problem. A pass records the
+level in the Workflow folder; `skip` runs nothing, marks the Workflow untested
+and prints `UNTESTED <workflow> level=skip`.
+
 Items: `JOB <workflow> job=... seed=... status=...` per Job, one line per problem
 (`JOB_FAILED`, `MISSING_OUTPUT`, `WRONG_TYPE`, `WRONG_SIZE`, `WRONG_DURATION`,
 `SEED_IGNORED`, `MISSING_FIXTURE`), `NO_SEED` when the Mapping has no seed to
-vary, then `PASS <workflow> dir=...` or `FAIL <workflow> problems=<n> dir=...`.
+vary, then `PASS <workflow> level=... dir=...` or
+`FAIL <workflow> problems=<n> level=... dir=...`.
 """
 
 from __future__ import annotations
@@ -21,10 +30,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from comfy_gateway import levels
 from comfy_gateway.comfy_client import ComfyRejected, ComfyUnavailable
 from comfy_gateway.commands import load_config, require_comfy
 from comfy_gateway.jobs import BUNDLED_FIXTURES, Job, JobError, Jobs, probe
 from comfy_gateway.jsonfile import write_json
+from comfy_gateway.levels import SKIP, Level
 from comfy_gateway.mapping import Mapping, MappingError
 from comfy_gateway.mapping.resolve import MAX_RANDOM_SEED
 from comfy_gateway.mapping.schema import MEDIA_TYPES
@@ -49,7 +60,10 @@ class Problem:
         return {key: value for key, value in out.items() if value is not None}
 
 
-def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
+def test_workflow(
+    name: str, *, timeout: float, reporter: Reporter, level: Level | None = None
+) -> ExitCode:
+    """Test run `name` at `level` (None: `standard` for a Predefined Template, else `quick`)."""
     config = load_config(reporter)
     if config is None:
         return ExitCode.ERROR
@@ -64,7 +78,13 @@ def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
         reporter.item("INVALID_MAPPING", name, detail=str(error))
         return ExitCode.VALIDATION_FAILED
 
-    request: dict[str, Any] = dict(loaded.test_overrides)
+    if level == SKIP:
+        folder.set_tested(None)
+        reporter.item("UNTESTED", name, level=SKIP)
+        return ExitCode.OK
+    level = level or levels.default_level(folder.source_spec())
+    sized = levels.plan(level, levels.workflow_task(folder, loaded), loaded)
+    request = sized.request(loaded.test_overrides)
     problems: list[Problem] = []
     for param_name, param in loaded.params.items():
         if param.type not in MEDIA_TYPES or param_name in request or param.default is not None:
@@ -77,7 +97,7 @@ def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
             continue
         request[param_name] = str(fixture)
     if problems:
-        return _finish(reporter, name, problems, None)
+        return _finish(reporter, name, problems, None, level)
 
     if require_comfy(config, reporter) is None:
         return ExitCode.COMFY_DOWN
@@ -85,13 +105,17 @@ def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
     try:
         with Jobs(config) as jobs:
 
-            def run(request: dict[str, Any]) -> Job:
+            def run(request: dict[str, Any], *, large: bool = False) -> Job:
                 job = jobs.run(name, request, root=run_dir, timeout=timeout)
                 if not job.done:
                     jobs.cancel(job.id)
                     job.error = f"did not finish within {timeout:g}s; cancelled"
                 _report_job(reporter, job)
-                problems.extend(check_outputs(job, loaded))
+                if large and job.status == "error" and levels.is_out_of_memory(job.error):
+                    detail = f"the large run ran out of memory: {job.error}"
+                    reporter.item("LARGE_RUN_OOM", name, job=job.id, detail=detail)
+                else:
+                    problems.extend(check_outputs(job, loaded))
                 return job
 
             first = run(request)
@@ -104,12 +128,17 @@ def test_workflow(name: str, *, timeout: float, reporter: Reporter) -> ExitCode:
                     problems.append(Problem("SEED_IGNORED", detail, param=seed_param))
             elif first.status == "success":
                 reporter.item("NO_SEED", name, detail="the Mapping has no seed Param to vary")
+            if sized.large is not None and not problems:
+                run({**request, **sized.large}, large=True)
     except (ComfyUnavailable, OSError) as error:
         reporter.item("COMFY_DOWN", config.comfy_url or "-", detail=str(error))
         return ExitCode.COMFY_DOWN
     except (JobError, ComfyRejected) as error:
         problems.append(Problem("JOB_FAILED", str(error)))
-    return _finish(reporter, name, problems, run_dir)
+    code = _finish(reporter, name, problems, run_dir, level)
+    if code == ExitCode.OK:
+        folder.set_tested(level)
+    return code
 
 
 def find_fixture(
@@ -117,7 +146,7 @@ def find_fixture(
 ) -> Path | None:
     """The first fixture for a media Param, or None.
 
-    Looked for in order: `fixtures/<workflow>/<param>.*` (a curated Template's own
+    Looked for in order: `fixtures/<workflow>/<param>.*` (a Predefined Template's own
     fixtures, copied there by `cg setup`), `fixtures/<param>.*`, `fixtures/<type>.*`,
     then the bundled `<type>.*`.
     """
@@ -204,14 +233,20 @@ def _run_dir(base: Path) -> Path:
 
 
 def _finish(
-    reporter: Reporter, name: str, problems: list[Problem], run_dir: Path | None
+    reporter: Reporter,
+    name: str,
+    problems: list[Problem],
+    run_dir: Path | None,
+    level: Level,
 ) -> ExitCode:
     for problem in problems:
         reporter.item(problem.code, name, **problem.fields())
-    where = {"dir": run_dir.as_posix()} if run_dir else {}
+    where = {"level": level}
     if run_dir:
+        where["dir"] = run_dir.as_posix()
         result = {
             "workflow": name,
+            "level": level,
             "passed": not problems,
             "problems": [{"code": p.code, **p.fields()} for p in problems],
             "jobs": sorted(p.parent.name for p in run_dir.glob("*/job.json")),

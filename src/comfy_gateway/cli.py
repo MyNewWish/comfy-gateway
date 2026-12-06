@@ -12,13 +12,14 @@ from pathlib import Path
 from comfy_gateway import __version__
 from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
+from comfy_gateway.levels import LEVELS
+from comfy_gateway.mapping.schema import TASKS
 from comfy_gateway.models_cmd import list_models
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
 from comfy_gateway.restart import RESTART_TIMEOUT, restart_command
 from comfy_gateway.setup_cmd import setup_from_manifest, setup_workflow
-from comfy_gateway.sources.read import TEMPLATE_PREFIX
-from comfy_gateway.templates import curated
+from comfy_gateway.templates_cmd import list_templates
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.trust_cmd import approve, inspect_nodes
 from comfy_gateway.validate_cmd import validate_workflows
@@ -98,17 +99,23 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[common],
         help="turn a workflow file, Template or URL into a Workflow and test it",
         description="Read a Source (a UI- or API-format workflow file, template:<name> for "
-        "a curated Template (see `cg templates`) or one of ComfyUI's official templates, "
+        "a Predefined Template (see `cg templates`) or one of ComfyUI's official templates, "
         "or a URL to JSON, a GitHub or Hugging Face "
         "file, or a PNG/WebP with an embedded workflow), write its Workflow folder, "
-        "generate and validate the Mapping, and run a Test run.",
+        "generate and validate the Mapping, and run a Test run. With several Sources, "
+        "all are checked first, one with blockers is dropped, the rest install in order, "
+        "and a summary gives each one READY, INSTALLED_UNTESTED, FAILED or DROPPED.",
     )
     setup.add_argument(
-        "source",
-        nargs="?",
-        help="a workflow file, template:<name> or a URL (with --from-manifest: a Workflow id)",
+        "sources",
+        nargs="*",
+        metavar="source",
+        help="workflow files, template:<name> or URLs, mixed (with --from-manifest: one "
+        "Workflow id)",
     )
-    setup.add_argument("--name", help="the Workflow id (default: from the Source)")
+    setup.add_argument(
+        "--name", help="the Workflow id (default: from the Source; only with a single Source)"
+    )
     setup.add_argument(
         "--yes",
         action="store_true",
@@ -127,15 +134,35 @@ def _build_parser() -> argparse.ArgumentParser:
         help="the download URL of a model the Source names (e.g. a CANDIDATE's url)",
     )
     setup.add_argument(
+        "--check",
+        action="store_true",
+        help="only report every blocker of every Source (secrets, Approvals, unresolved "
+        "models, disk space, downloads to confirm); download, install and write nothing",
+    )
+    setup.add_argument(
         "--from-manifest",
         action="store_true",
         help="recreate the models of existing Workflows (all, or the one named) from their "
         "Manifests",
     )
     setup.add_argument(
+        "--restart",
+        action="store_true",
+        help="restart ComfyUI once after all installs when Node packs were installed (without "
+        "it, setup prints RESTART_NEEDED and skips those Workflows' Test runs)",
+    )
+    setup.add_argument(
         "--force",
         action="store_true",
-        help="restart ComfyUI after installing Node packs even while prompts are queued",
+        help="with --restart, restart ComfyUI even while prompts are queued",
+    )
+    setup.add_argument(
+        "--test",
+        choices=LEVELS,
+        dest="test_level",
+        help="the Test level of every Source: skip (install, serve marked untested: "
+        "INSTALLED_UNTESTED), quick, standard or full (see `cg test --level`). Default: "
+        "standard for template:<name>, quick for other Sources",
     )
     setup.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each test Job"
@@ -164,6 +191,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "the Data folder.",
     )
     test.add_argument("workflow", help="the Workflow id")
+    test.add_argument(
+        "--level",
+        choices=LEVELS,
+        help="skip (mark untested), quick (video 1 s, image about 1K, audio 5 s), standard "
+        "(the Task's reference job) or full (standard, then a large run); a passed level is "
+        "recorded in the Workflow folder. Default: standard for a Predefined Template, quick "
+        "for a Custom Workflow",
+    )
     test.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each Job (default 600)"
     )
@@ -254,12 +289,29 @@ def _build_parser() -> argparse.ArgumentParser:
         help="the Project folder (default: CG_PROJECT_DIR, or the folder with .env above the cwd)",
     )
 
-    commands.add_parser(
+    templates = commands.add_parser(
         "templates",
         parents=[common],
-        help="list the curated Templates (set one up with `cg setup template:<name>`)",
-        description="List the curated, tested Templates: one TEMPLATE line each with its "
-        "kind, the Source to pass to `cg setup`, title and description.",
+        help="list the Predefined Templates and installed Custom Workflows by Task",
+        description="List the Predefined Templates: one TEMPLATE line each in the predefined "
+        "section, with the Tasks it serves, its label within each Task (fast, balanced, "
+        "best_quality), when to pick it, its version, kind, the Source to pass to `cg setup`, "
+        "title and description, plus its install state (installed, partial with the bytes "
+        "left, not_installed), download size, VRAM need and rating for this machine's GPU "
+        "and requirements. Templates rated insufficient for the VRAM are hidden unless --all. "
+        "Then the custom section: the Project's installed Custom Workflows with the Tasks in "
+        "their Mapping (no label), and a bring-your-own entry for a workflow file or URL. "
+        "Works with ComfyUI down.",
+    )
+    templates.add_argument(
+        "--task",
+        choices=TASKS,
+        help="list only the Templates and Custom Workflows serving this Task",
+    )
+    templates.add_argument(
+        "--all",
+        action="store_true",
+        help="also list the Templates rated insufficient for this machine's VRAM",
     )
 
     gc = commands.add_parser(
@@ -307,16 +359,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(validate_workflows(args.workflows, reporter=reporter))
     if args.command == "setup":
         if args.from_manifest:
+            if len(args.sources) > 1:
+                parser.error("--from-manifest takes at most one Workflow id")
             code = setup_from_manifest(
-                args.source,
+                args.sources[0] if args.sources else None,
                 reporter=reporter,
                 yes=args.yes,
                 verify_existing=args.verify_existing,
                 force=args.force,
+                restart=args.restart,
             )
             return reporter.finish(code)
-        if args.source is None:
+        if not args.sources:
             parser.error("setup needs a source (or --from-manifest)")
+        if args.name is not None and len(args.sources) > 1:
+            parser.error("--name only applies to a single Source")
         model_urls: dict[str, str] = {}
         for choice in args.model:
             filename, sep, url = str(choice).partition("=")
@@ -324,7 +381,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 parser.error(f"--model needs FILE=URL, got {choice!r}")
             model_urls[filename] = url
         code = setup_workflow(
-            args.source,
+            args.sources,
             name=args.name,
             timeout=args.timeout,
             reporter=reporter,
@@ -332,13 +389,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             verify_existing=args.verify_existing,
             model_urls=model_urls,
             force=args.force,
+            check=args.check,
+            restart=args.restart,
+            test_level=args.test_level,
         )
         return reporter.finish(code)
     if args.command == "models":
         return reporter.finish(list_models(args.workflows, verify=args.verify, reporter=reporter))
     if args.command == "test":
         return reporter.finish(
-            test_workflow(args.workflow, timeout=args.timeout, reporter=reporter)
+            test_workflow(args.workflow, timeout=args.timeout, reporter=reporter, level=args.level)
         )
     if args.command == "serve":
         from comfy_gateway.server.serve_cmd import serve
@@ -367,16 +427,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         return reporter.finish(mcp_stdio(args.project, reporter=reporter))
     if args.command == "templates":
-        for template in curated():
-            reporter.item(
-                "TEMPLATE",
-                template.name,
-                kind=template.kind,
-                source=f"{TEMPLATE_PREFIX}{template.name}",
-                title=template.title,
-                description=template.description,
-            )
-        return reporter.finish(ExitCode.OK)
+        return reporter.finish(list_templates(args.task, show_all=args.all, reporter=reporter))
     if args.command == "gc":
         return reporter.finish(
             collect_garbage(args.older_than, dry_run=args.dry_run, reporter=reporter)

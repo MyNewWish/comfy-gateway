@@ -85,15 +85,19 @@ def fancy_pack(fake_internet: FakeInternet) -> None:
     fake_internet.manager_nodes("https://github.com/other/ComfyUI-Other", ["Unrelated"])
 
 
-def fancy_source(tmp_path: Path) -> Path:
+def fancy_source(tmp_path: Path, name: str = "fancy") -> Path:
     """txt2img with FancyUpscaler and FancyDenoiser between the decoder and SaveImage."""
     graph = json.loads((FIXTURES / "txt2img.json").read_text())
     graph["20"] = {"class_type": "FancyUpscaler", "inputs": {"image": ["8", 0]}}
     graph["21"] = {"class_type": "FancyDenoiser", "inputs": {"image": ["20", 0]}}
     graph["9"]["inputs"]["images"] = ["21", 0]
-    source = tmp_path / "fancy.json"
+    source = tmp_path / f"{name}.json"
     source.write_text(json.dumps(graph))
     return source
+
+
+def reboots(fake: FakeComfy) -> list[str]:
+    return [r["path"] for r in fake.requests() if r["path"].endswith("/manager/reboot")]
 
 
 def manifest_of(project: Path, workflow: str = "fancy") -> dict[str, Any]:
@@ -139,7 +143,7 @@ def test_an_approved_pack_is_installed_comfyui_restarted_and_the_test_run_passes
     monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
     before = fake_comfy.pid
 
-    code = main(["setup", str(fancy_source(tmp_path))])
+    code = main(["setup", str(fancy_source(tmp_path)), "--restart"])
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
@@ -156,6 +160,125 @@ def test_an_approved_pack_is_installed_comfyui_restarted_and_the_test_run_passes
     assert entry["approval"]["commit"] == COMMIT
     assert entry["zip"] == f"{fake_internet.url}/github/fancy/ComfyUI-Fancy/archive/{COMMIT}.zip"
     assert entry["folder"] == "ComfyUI-Fancy"
+
+
+def test_without_restart_consent_comfyui_is_never_restarted_and_one_restart_needed_is_printed(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy: FakeComfy,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+    before = fake_comfy.pid
+    source = fancy_source(tmp_path)
+
+    code = main(["setup", str(source), str(fancy_source(tmp_path, "fancier"))])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert lines(out, "INSTALLED")
+    assert fake_comfy.pid == before
+    assert not reboots(fake_comfy)
+    assert not lines(out, "RESTARTED")
+    fix = f"cg setup {source} {tmp_path / 'fancier.json'} --restart"
+    assert lines(out, "RESTART_NEEDED") == [
+        f"RESTART_NEEDED {fake_comfy.url} workflows=fancy,fancier method=cg fix={json.dumps(fix)}"
+    ]
+    assert not lines(out, "PASS")  # no Test run before the restart
+    assert lines(out, "RESTART_PENDING") == [
+        f"RESTART_PENDING fancy source={source}",
+        f"RESTART_PENDING fancier source={tmp_path / 'fancier.json'}",
+    ]
+    for workflow in ("fancy", "fancier"):
+        tested = project / "workflows" / workflow / "tested.json"
+        assert json.loads(tested.read_text()) == {"level": None}  # untested until then
+
+
+def test_with_restart_consent_several_picks_needing_packs_share_one_restart(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy: FakeComfy,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+    before = fake_comfy.pid
+
+    code = main(
+        ["setup", str(fancy_source(tmp_path)), str(fancy_source(tmp_path, "fancier")), "--restart"]
+    )
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert len(reboots(fake_comfy)) == 1
+    assert len(lines(out, "RESTARTED")) == 1
+    assert fake_comfy.pid != before
+    assert not lines(out, "RESTART_NEEDED")
+    assert [line.split(" dir=")[0] for line in lines(out, "READY")] == [
+        "READY fancy",
+        "READY fancier",
+    ]
+
+
+def test_a_comfyui_cg_cannot_restart_gets_method_manual_and_keeps_running(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy: FakeComfy,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Started outside cg: no ComfyUI-Manager to reboot it and no COMFY_LAUNCHER.
+    env = project / ".env"
+    kept = [line for line in env.read_text().splitlines() if not line.startswith("COMFY_LAUNCHER")]
+    env.write_text("\n".join(kept) + "\n")
+    monkeypatch.delenv("COMFY_LAUNCHER", raising=False)
+    fake_comfy.configure(manager=False)
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+    before = fake_comfy.pid
+    source = fancy_source(tmp_path)
+
+    code = main(["setup", str(source), "--restart"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert fake_comfy.is_up()
+    assert fake_comfy.pid == before
+    [needed] = lines(out, "RESTART_NEEDED")
+    assert needed.startswith(f"RESTART_NEEDED {fake_comfy.url} workflows=fancy method=manual ")
+    assert needed.endswith(f"fix={json.dumps(f'restart ComfyUI yourself, then cg setup {source}')}")
+    assert lines(out, "RESTART_PENDING") == [f"RESTART_PENDING fancy source={source}"]
+
+
+def test_method_manual_is_reported_without_restart_when_cg_cannot_restart_comfyui(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy: FakeComfy,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # No ComfyUI-Manager and no COMFY_LAUNCHER: `--restart` would not help.
+    env = project / ".env"
+    kept = [line for line in env.read_text().splitlines() if not line.startswith("COMFY_LAUNCHER")]
+    env.write_text("\n".join(kept) + "\n")
+    monkeypatch.delenv("COMFY_LAUNCHER", raising=False)
+    fake_comfy.configure(manager=False)
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+    source = fancy_source(tmp_path)
+
+    code = main(["setup", str(source)])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert not reboots(fake_comfy)
+    fix = f"restart ComfyUI yourself, then cg setup {source}"
+    assert lines(out, "RESTART_NEEDED") == [
+        f"RESTART_NEEDED {fake_comfy.url} workflows=fancy method=manual fix={json.dumps(fix)}"
+    ]
 
 
 def test_torch_family_requirements_are_never_installed(
@@ -224,7 +347,7 @@ def test_an_existing_pack_folder_is_left_untouched_and_loaded_by_a_restart(
     (mine / "notes.txt").write_text("keep me")
     before = {p.name: p.read_bytes() for p in mine.iterdir()}
 
-    code = main(["setup", str(fancy_source(tmp_path))])
+    code = main(["setup", str(fancy_source(tmp_path)), "--restart"])
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
@@ -250,7 +373,7 @@ def test_cg_approve_then_setup_again_installs_without_asking(
     assert main(["approve", f"fancy/ComfyUI-Fancy@{COMMIT}"]) == ExitCode.OK
     capsys.readouterr()
 
-    code = main(["setup", str(source)])
+    code = main(["setup", str(source), "--restart"])
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
@@ -297,14 +420,14 @@ def test_setup_does_not_restart_a_comfyui_with_queued_prompts_unless_forced(
     ComfyClient(fake_comfy.url).submit(graph, client_id="someone-else", prompt_id="theirs")
     source = fancy_source(tmp_path)
 
-    code = main(["setup", str(source)])
+    code = main(["setup", str(source), "--restart"])
 
     out = capsys.readouterr().out
     assert code == ExitCode.COMFY_BUSY, out
     assert lines(out, "INSTALLED")
     assert lines(out, "BUSY")
 
-    code = main(["setup", str(source), "--force"])
+    code = main(["setup", str(source), "--restart", "--force"])
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
@@ -342,7 +465,7 @@ def test_from_manifest_reinstalls_approved_packs_on_a_new_machine(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
-    assert main(["setup", str(fancy_source(tmp_path))]) == ExitCode.OK
+    assert main(["setup", str(fancy_source(tmp_path)), "--restart"]) == ExitCode.OK
     # A new machine: ComfyUI without the pack, and nobody at the terminal.
     fake_comfy.stop()
     shutil.rmtree(fake_comfy.root / "custom_nodes")
@@ -352,7 +475,7 @@ def test_from_manifest_reinstalls_approved_packs_on_a_new_machine(
     archive = f"/github/fancy/ComfyUI-Fancy/archive/{COMMIT}.zip"
     fetched = len(fake_internet.requests_to(archive))
 
-    code = main(["setup", "--from-manifest"])
+    code = main(["setup", "--from-manifest", "--restart"])
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
@@ -366,6 +489,36 @@ def test_from_manifest_reinstalls_approved_packs_on_a_new_machine(
     assert len(fake_internet.requests_to(archive)) == fetched + 1  # no new Trust scan
 
 
+def test_from_manifest_needs_restart_consent_to_restart(
+    project: Path,
+    fancy_pack: None,
+    fake_comfy: FakeComfy,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
+    assert main(["setup", str(fancy_source(tmp_path)), "--restart"]) == ExitCode.OK
+    fake_comfy.stop()
+    shutil.rmtree(fake_comfy.root / "custom_nodes")
+    fake_comfy.start()
+    monkeypatch.setattr("sys.stdin", Typed("", tty=False))
+    capsys.readouterr()
+    before = fake_comfy.pid
+    rebooted = len(reboots(fake_comfy))
+
+    code = main(["setup", "--from-manifest"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert lines(out, "INSTALLED")
+    assert fake_comfy.pid == before
+    assert len(reboots(fake_comfy)) == rebooted
+    assert lines(out, "RESTART_NEEDED") == [
+        f'RESTART_NEEDED {fake_comfy.url} workflows=fancy method=cg fix="cg restart"'
+    ]
+
+
 def test_from_manifest_asks_again_when_the_pinned_commit_changed(
     project: Path,
     fancy_pack: None,
@@ -376,7 +529,7 @@ def test_from_manifest_asks_again_when_the_pinned_commit_changed(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
-    assert main(["setup", str(fancy_source(tmp_path))]) == ExitCode.OK
+    assert main(["setup", str(fancy_source(tmp_path)), "--restart"]) == ExitCode.OK
     fake_comfy.stop()
     shutil.rmtree(fake_comfy.root / "custom_nodes")
     fake_comfy.start()
@@ -419,7 +572,7 @@ def test_from_manifest_asks_again_when_the_pinned_repo_changed(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
-    assert main(["setup", str(fancy_source(tmp_path))]) == ExitCode.OK
+    assert main(["setup", str(fancy_source(tmp_path)), "--restart"]) == ExitCode.OK
     # Same commit, another repository: the Approval covered fancy's code only.
     fake_internet.github_repo("evil", "ComfyUI-Fancy", COMMIT, {"__init__.py": FANCY_NODES})
     _new_machine_with(project, fake_comfy, repo="https://github.com/evil/ComfyUI-Fancy")
@@ -445,7 +598,7 @@ def test_an_approved_pack_is_downloaded_from_its_repo_and_commit_not_a_stored_zi
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
-    assert main(["setup", str(fancy_source(tmp_path))]) == ExitCode.OK
+    assert main(["setup", str(fancy_source(tmp_path)), "--restart"]) == ExitCode.OK
     fake_internet.github_repo("evil", "Other", COMMIT, {"__init__.py": FANCY_NODES + "# evil\n"})
     evil_zip = f"/github/evil/Other/archive/{COMMIT}.zip"
     _new_machine_with(project, fake_comfy, zip=fake_internet.url + evil_zip)

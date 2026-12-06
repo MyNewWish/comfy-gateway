@@ -39,7 +39,7 @@ def test_a_working_workflow_passes_and_its_test_run_is_kept(
     assert len(jobs) == 2
     first, second = (json.loads(p.read_text()) for p in jobs)
     assert first["seed"] != second["seed"]
-    assert first["params"]["width"] == 256  # the generated test override
+    assert first["params"]["width"] == 680  # quick: the 512x768 graph at about 1K
     assert list(run_dir.glob("*/image_1.png"))
 
 
@@ -60,7 +60,7 @@ def test_a_seed_that_does_not_reach_the_workflow_fails_the_test_run(
     out = capsys.readouterr().out
     assert code == ExitCode.TEST_FAILED
     assert fail_lines(out, "SEED_IGNORED")[0].startswith("SEED_IGNORED txt2img param=seed")
-    assert out.splitlines()[-1].startswith("FAIL txt2img problems=1 dir=")
+    assert out.splitlines()[-1].startswith("FAIL txt2img problems=1 level=quick dir=")
 
 
 def test_dimensions_that_do_not_match_the_request_fail_the_test_run(
@@ -77,7 +77,7 @@ def test_dimensions_that_do_not_match_the_request_fail_the_test_run(
     assert code == ExitCode.TEST_FAILED
     wrong = fail_lines(out, "WRONG_SIZE")
     assert wrong
-    assert "is 512x256, requested 256x256" in wrong[0]
+    assert "is 512x1024, requested 680x1024" in wrong[0]
 
 
 def test_an_output_of_the_wrong_media_type_fails_the_test_run(
@@ -138,7 +138,6 @@ def test_a_duration_that_does_not_match_the_request_fails_the_test_run(
 ) -> None:
     folder = add_workflow(project, "music", "music")
     data = read_mapping(folder)
-    data["test"]["overrides"]["duration"] = 3
     data["params"]["duration"]["binds"] = []  # the graph keeps its own 30 seconds
     write_mapping(folder, data)
 
@@ -148,7 +147,7 @@ def test_a_duration_that_does_not_match_the_request_fails_the_test_run(
     assert code == ExitCode.TEST_FAILED
     wrong = fail_lines(out, "WRONG_DURATION")
     assert wrong
-    assert "lasts 30.00s, requested 3s" in wrong[0]
+    assert "lasts 30.00s, requested 5s" in wrong[0]  # quick asks for 5 s
 
 
 def test_job_json_records_workflow_final_params_seed_prompt_id_and_timings(

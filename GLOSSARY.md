@@ -6,6 +6,8 @@
 
 **Catalog**: The bundled list of known models with pinned download URLs, sizes and SHA-256, used to resolve models a workflow names without a link. Seeded from IV Studio's model list.
 
+**Custom Workflow**: A Workflow set up from the user's own workflow file or URL, or from one of ComfyUI's official templates. Its Task is guessed at setup and may be corrected in its Mapping; it never gets a fast / balanced / best_quality label and is never updated automatically.
+
 **Data folder**: The gitignored folder (`CG_DATA_DIR`) that holds inputs, outputs, Test runs, logs and Trust reports. Never holds configuration.
 
 **Fixture**: A bundled sample input (image, audio, video, mask) used by Test runs where a Workflow needs reference inputs.
@@ -20,13 +22,19 @@
 
 **Param**: A named, typed input of a Workflow as clients see it (prompt, width, seed, images, duration, ...), with default and limits.
 
+**Predefined Template**: A curated, tested Template shipped with `cg`, set up with `cg setup template:<name>`. Its `template.json` names the Tasks it serves, a label within each Task (`fast`, `balanced`, `best_quality`), a one-line `pick_if` and a `version` used to detect updates.
+
 **Project folder**: The user-owned, committable folder created by `cg init` holding `.env`, launch scripts and Workflows. Runs without any LLM.
 
 **Source**: What `cg setup` starts from: a workflow file (UI or API format), a Template, or a URL.
 
-**Template**: A ready-made Source, either one of ComfyUI's official templates or one of this project's curated, tested ones.
+**Task**: What the user wants to make, one of six fixed categories: `text2image`, `image2image`, `text2video`, `image2video`, `text2audio`, `reference2audio`. A Workflow can serve several. Separate from the Mapping's `kind`, which is the output type.
 
-**Test run**: A Job started by `cg test` with test overrides and Fixtures, which passes only if outputs exist with the right type and dimensions and a different seed changes the output.
+**Template**: A ready-made Source, either one of ComfyUI's official templates (set up as a Custom Workflow) or a Predefined Template.
+
+**Test level**: How big a Test run is: `skip` (no run; the Workflow is untested), `quick` (video 1 s, image about 1K, audio 5 s), `standard` (the Task's reference job: video 5 s at 768 px on the long side, image 1024x1024, audio 30 s) or `full` (standard, then a large run: video 5 s at 1080p, image 2K; running out of memory there is reported, not a failure). The last level passed is kept in the Workflow folder (`tested.json`); a Workflow with none is **untested**, still served but marked so in the API and MCP model lists.
+
+**Test run**: A Job started by `cg test` with test overrides and Fixtures (and the overrides of its Test level, if any), which passes only if outputs exist with the right type and dimensions and a different seed changes the output.
 
 **Transform**: One of a closed set of value conversions applied between a Param and its Bind (mul, round_to, clamp, from_size, enum_map).
 

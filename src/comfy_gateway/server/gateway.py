@@ -43,6 +43,14 @@ class ServedWorkflow:
     def id(self) -> str:
         return self.folder.id
 
+    @property
+    def untested(self) -> bool:
+        """Marked untested (a skipped Test run, or one waiting for a restart); still served.
+
+        Read from the Workflow folder each time, so a `cg test` while serving shows.
+        """
+        return self.folder.untested
+
     def outputs_of(self, kind: str) -> bool:
         return any(o.type == kind for o in self.mapping.outputs)
 

@@ -15,7 +15,9 @@ Every request (except `/__fake__/*`) is appended to `<root>/fake_requests.jsonl`
 so tests can observe what the gateway sent, across reboots. `POST /__fake__/config`
 sets behaviour: `{"stall": true}` makes every request hang (a busy ComfyUI);
 `{"exec_delay": 0.5}` slows execution per node; `{"manager": false}` removes
-ComfyUI-Manager (its reboot route 404s); `{"paused": true}` keeps prompts queued.
+ComfyUI-Manager (its reboot route 404s); `{"paused": true}` keeps prompts queued;
+`{"oom_above": <pixels>}` makes a prompt larger than that (width x height) fail as
+out of memory, the way ComfyUI reports a torch.OutOfMemoryError.
 Settings last until the process restarts.
 """
 
@@ -68,6 +70,8 @@ class FakeState:
     """ComfyUI-Manager is installed: its reboot route answers."""
     paused: bool = False
     """Prompts stay queued (someone else's work waiting) until unpaused."""
+    oom_above: int = 0
+    """Prompts with more pixels than this run out of memory (0: never)."""
     counter: int = 0
     queue: list[dict[str, Any]] = field(default_factory=list)
     running: dict[str, Any] | None = None
@@ -300,6 +304,13 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         asyncio.get_running_loop().call_later(0.2, _relaunch, state)
         return web.Response(status=200)
 
+    async def manager_version(_: web.Request) -> web.Response:
+        if not state.manager:
+            raise web.HTTPNotFound()
+        return web.Response(text="V3.0")
+
+    routes.get("/manager/version")(manager_version)
+    routes.get("/api/manager/version")(manager_version)
     routes.post("/manager/reboot")(reboot)
     routes.get("/manager/reboot")(reboot)
     routes.post("/api/manager/reboot")(reboot)
@@ -331,6 +342,7 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
         state.exec_delay = float(body.get("exec_delay", state.exec_delay))
         state.manager = bool(body.get("manager", state.manager))
         state.paused = bool(body.get("paused", state.paused))
+        state.oom_above = int(body.get("oom_above", state.oom_above))
         if not state.paused:
             state.wakeup.set()
         return web.json_response(
@@ -339,6 +351,7 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
                 "exec_delay": state.exec_delay,
                 "manager": state.manager,
                 "paused": state.paused,
+                "oom_above": state.oom_above,
             }
         )
 
@@ -455,6 +468,22 @@ async def _execute(state: FakeState, item: dict[str, Any]) -> None:
     width, height, batch = _dimensions(prompt)
     seed_key = _seed_key(prompt)
     seconds = _seconds(prompt)
+    if state.oom_above and width * height > state.oom_above:
+        node_id = next(iter(prompt))
+        data = {
+            "prompt_id": prompt_id,
+            "node_id": node_id,
+            "node_type": prompt[node_id]["class_type"],
+            "executed": [],
+            "exception_message": "Allocation on device 0 would exceed allowed memory. "
+            "(out of memory)",
+            "exception_type": "torch.OutOfMemoryError",
+            "traceback": [],
+        }
+        messages.append(["execution_error", data])
+        await state.broadcast(client_id, {"type": "execution_error", "data": data})
+        state.history[prompt_id] = _history_entry(item, outputs, messages, "error")
+        return
     for node_id, node in prompt.items():
         if prompt_id in state.interrupted:
             data = {

@@ -27,6 +27,7 @@
     "VAELoader.vae_name": "vae",
     "LoraLoader.lora_name": "loras",
     "LoraLoaderModelOnly.lora_name": "loras",
-    "LoadImage.image": "input"
+    "LoadImage.image": "input",
+    "LoadAudio.audio": "input"
   }
 }

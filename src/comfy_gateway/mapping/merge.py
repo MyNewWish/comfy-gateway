@@ -22,8 +22,8 @@ def merge(existing: Mapping, generated: Mapping, graph: Graph) -> Merged:
 
     Edited Params (including ones the user added) are kept unchanged; any of
     their Binds whose node vanished or was retitled is reported as a conflict
-    rather than dropped. The id, kind, `prompt_guide` and test overrides the
-    user set are kept; output names the user chose are kept for nodes still saved.
+    rather than dropped. The id, kind, `tasks`, `prompt_guide` and test overrides
+    the user set are kept; output names the user chose are kept for nodes still saved.
     """
     params = copy.deepcopy(generated.params)
     conflicts: list[Problem] = []
@@ -43,6 +43,7 @@ def merge(existing: Mapping, generated: Mapping, graph: Graph) -> Merged:
             outputs=outputs,
             prompt_guide=existing.prompt_guide or generated.prompt_guide,
             test_overrides={**generated.test_overrides, **existing.test_overrides},
+            tasks=list(existing.tasks or generated.tasks),
         ),
         conflicts=conflicts,
     )

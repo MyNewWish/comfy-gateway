@@ -5,6 +5,9 @@ random seeds) through the Mapping, applies them to the graph and queues it in
 ComfyUI under a prompt id the gateway chose. `Jobs.wait` follows progress over
 ComfyUI's websocket, then copies the outputs into the Job folder
 (`outputs/<YYYY-MM-DD>/<job id>/<output name>_<n>.<ext>`) and writes `job.json`.
+`job.json` records the Job's `seconds` (wall-clock, from ComfyUI starting it to
+its end, or from submission when the start is unknown) and its `cost`: the final
+Params that decide how long it takes (duration or frames, width, height, steps).
 `Jobs.cancel` only ever touches the prompt of a Job this gateway submitted.
 """
 
@@ -44,6 +47,8 @@ _JOB_LOG_LOCK = threading.Lock()
 DRAIN_S = 5.0
 """How long a Job the history says is done waits for the websocket to catch up."""
 END_MESSAGES = ("execution_success", "execution_error", "execution_interrupted")
+COST_PARAMS = ("duration", "frames", "width", "height", "steps")
+"""The Params that decide how long a Job takes, when the Workflow has them."""
 
 log = logging.getLogger("comfy_gateway.jobs")
 
@@ -95,6 +100,8 @@ class Job:
         def span(a: float | None, b: float | None) -> float | None:
             return round(b - a, 3) if a and b else None
 
+        run_s = span(self.started_at, self.finished_at)
+        total_s = span(self.submitted_at, self.finished_at)
         return {
             "id": self.id,
             "workflow": self.workflow,
@@ -102,6 +109,8 @@ class Job:
             "prompt_id": self.prompt_id,
             "seed": self.seed,
             "params": self.params,
+            "seconds": run_s if run_s is not None else total_s,
+            "cost": {name: self.params[name] for name in COST_PARAMS if name in self.params},
             "inputs": {
                 name: {"sha256": s.sha256, "source": s.source, "file": s.path.name}
                 for name, s in self.inputs.items()
@@ -112,8 +121,8 @@ class Job:
                 "started_at": stamp(self.started_at),
                 "finished_at": stamp(self.finished_at),
                 "queued_s": span(self.submitted_at, self.started_at),
-                "run_s": span(self.started_at, self.finished_at),
-                "total_s": span(self.submitted_at, self.finished_at),
+                "run_s": run_s,
+                "total_s": total_s,
             },
             "error": self.error,
         }

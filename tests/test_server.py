@@ -18,8 +18,10 @@ import openai
 import pytest
 from openai import AsyncOpenAI
 
+from comfy_gateway.cli import main
 from comfy_gateway.config import Config
 from comfy_gateway.jobs import probe
+from comfy_gateway.output import ExitCode
 from comfy_gateway.server import Gateway, create_app
 from fakes.plugin import FakeComfy
 from test_validate_cli import add_workflow, read_mapping, write_mapping
@@ -103,6 +105,31 @@ async def test_models_lists_one_model_per_workflow(client: AsyncOpenAI) -> None:
     models = [m.id async for m in client.models.list()]
 
     assert sorted(models) == ["caption", "clip", "edit", "music", "txt2img"]
+
+
+async def test_models_mark_untested_workflows_and_still_serve_them(
+    project: Path,
+    client: AsyncOpenAI,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("CG_PROJECT_DIR", str(project))
+    assert main(["test", "txt2img", "--level", "quick"]) == ExitCode.OK, capsys.readouterr().out
+    assert main(["test", "music", "--level", "skip"]) == ExitCode.OK, capsys.readouterr().out
+
+    listed = (await fetch(client, f"{BASE}/v1/models")).json()["data"]
+    music = (await fetch(client, f"{BASE}/v1/models/music")).json()
+
+    # Every Workflow is still listed (served); only the skipped one is untested. The
+    # others were set up before test levels were recorded: unknown, not untested.
+    assert {m["id"]: m["untested"] for m in listed} == {
+        "caption": False,
+        "clip": False,
+        "edit": False,
+        "music": True,
+        "txt2img": False,
+    }
+    assert music["untested"] is True
 
 
 async def test_an_invalid_workflow_is_skipped_with_a_logged_error_and_others_are_served(
@@ -329,6 +356,18 @@ async def test_each_job_has_its_own_log(client: AsyncOpenAI, project: Path) -> N
     assert "success" in text
     record = json.loads((log.parent / "job.json").read_text())
     assert record["prompt_id"] in text
+
+
+async def test_an_api_job_records_its_seconds_and_cost_params(
+    client: AsyncOpenAI, project: Path
+) -> None:
+    await client.images.generate(model="txt2img", prompt="a cat", size="64x64")
+
+    (record,) = (project / "data" / "outputs").glob("*/*/job.json")
+    job = json.loads(record.read_text())
+    assert job["seconds"] >= 0
+    # The txt2img fixture's steps default is 20.
+    assert job["cost"] == {"width": 64, "height": 64, "steps": 20}
 
 
 @pytest.mark.parametrize(
