@@ -461,7 +461,10 @@ class _Listener(threading.Thread):
     def run(self) -> None:
         while not self._stopping.is_set():
             try:
-                with connect(self.url, open_timeout=LISTEN_TIMEOUT_S, max_queue=None) as ws:
+                # Keep connect()'s ClientConnection: websockets 16 (Python 3.10) types
+                # `__enter__` as returning the base Connection.
+                ws = connect(self.url, open_timeout=LISTEN_TIMEOUT_S, max_queue=None)
+                with ws:
                     self._socket = ws
                     self.connected.set()
                     for raw in ws:
