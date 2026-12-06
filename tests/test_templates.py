@@ -9,7 +9,7 @@ import pytest
 
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
-from fakes.plugin import FakeComfy
+from fakes.plugin import FakeComfy, FakeNvidiaSmi
 
 MODELS = {
     "flux2-klein-txt2img": [
@@ -56,7 +56,14 @@ def lines(out: str, code: str) -> list[str]:
     return [line for line in out.splitlines() if line.startswith(f"{code} ")]
 
 
+@pytest.fixture
+def no_gpu(fake_nvidia_smi: FakeNvidiaSmi) -> None:
+    """No GPU detected: the inventory hides nothing for VRAM."""
+    fake_nvidia_smi.set_gpus()
+
+
 def test_cg_templates_lists_the_six_curated_templates_with_their_kind(
+    no_gpu: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     code = main(["templates"])
@@ -87,6 +94,7 @@ def fields(line: str) -> dict[str, str]:
 
 
 def test_cg_templates_lists_each_predefined_template_with_its_task_label_and_pick_if(
+    no_gpu: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     code = main(["templates"])
@@ -105,6 +113,7 @@ def test_cg_templates_lists_each_predefined_template_with_its_task_label_and_pic
 
 
 def test_cg_templates_task_lists_only_the_templates_serving_that_task(
+    no_gpu: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     code = main(["templates", "--task", "text2image"])
@@ -118,6 +127,7 @@ def test_cg_templates_task_lists_only_the_templates_serving_that_task(
 
 
 def test_cg_templates_task_with_no_template_lists_nothing(
+    no_gpu: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     code = main(["templates", "--task", "reference2audio"])
@@ -127,7 +137,9 @@ def test_cg_templates_task_with_no_template_lists_nothing(
     assert lines(out, "TEMPLATE") == []
 
 
-def test_cg_templates_unknown_task_is_an_error(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cg_templates_unknown_task_is_an_error(
+    no_gpu: None, capsys: pytest.CaptureFixture[str]
+) -> None:
     with pytest.raises(SystemExit) as exit_info:
         main(["templates", "--task", "text2banana"])
 

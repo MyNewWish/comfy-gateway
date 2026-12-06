@@ -10,6 +10,7 @@ It informs and never blocks (`cg setup`, `cg doctor`).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, cast
 
 from comfy_gateway.host import Gpu
@@ -28,18 +29,30 @@ def manifest_model_bytes(manifest: Manifest) -> int:
     return sum(as_int(m.get("size")) or 0 for m in manifest.models)
 
 
-def rate_vram(
-    workflow_id: str, manifest: Manifest, model_bytes: int, gpus: list[Gpu], reporter: Reporter
-) -> None:
-    """Print the `VRAM` line; nothing when neither sizes nor `min_vram_gb` are known."""
-    override = cast(Any, manifest.data.get("min_vram_gb"))
-    has_override = isinstance(override, (int, float)) and not isinstance(override, bool)
-    if model_bytes <= 0 and not has_override:
-        return
-    need_gb = float(override) if has_override else round(model_bytes / GIB * VRAM_OVERHEAD, 1)
+@dataclass(frozen=True)
+class VramFit:
+    need_gb: float
+    gpu_gb: float | None
+    """This machine's largest GPU, None when no GPU was detected."""
+    rating: str
+    """ok, tight, insufficient, or unknown without a GPU."""
+
+
+def min_vram_gb(manifest: Manifest) -> float | None:
+    """The Manifest's `min_vram_gb` override, when it is a number."""
+    value = cast(Any, manifest.data.get("min_vram_gb"))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def vram_fit(model_bytes: int, override: float | None, gpus: list[Gpu]) -> VramFit | None:
+    """How the models fit this machine's largest GPU; None without a size or an override."""
+    if model_bytes <= 0 and override is None:
+        return None
+    need_gb = override if override is not None else round(model_bytes / GIB * VRAM_OVERHEAD, 1)
     if not gpus:
-        reporter.item("VRAM", workflow_id, need_gb=f"{need_gb:g}", rating="unknown")
-        return
+        return VramFit(need_gb, None, "unknown")
     have_gb = round(max(g.vram_mib for g in gpus) / 1024, 1)
     if have_gb >= need_gb:
         rating = "ok"
@@ -47,4 +60,23 @@ def rate_vram(
         rating = "tight"
     else:
         rating = "insufficient"
-    reporter.item("VRAM", workflow_id, need_gb=f"{need_gb:g}", gpu_gb=f"{have_gb:g}", rating=rating)
+    return VramFit(need_gb, have_gb, rating)
+
+
+def rate_vram(
+    workflow_id: str, manifest: Manifest, model_bytes: int, gpus: list[Gpu], reporter: Reporter
+) -> None:
+    """Print the `VRAM` line; nothing when neither sizes nor `min_vram_gb` are known."""
+    fit = vram_fit(model_bytes, min_vram_gb(manifest), gpus)
+    if fit is None:
+        return
+    if fit.gpu_gb is None:
+        reporter.item("VRAM", workflow_id, need_gb=f"{fit.need_gb:g}", rating=fit.rating)
+        return
+    reporter.item(
+        "VRAM",
+        workflow_id,
+        need_gb=f"{fit.need_gb:g}",
+        gpu_gb=f"{fit.gpu_gb:g}",
+        rating=fit.rating,
+    )
