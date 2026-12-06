@@ -144,6 +144,7 @@ def router(gateway: Gateway) -> APIRouter:
                 "created": int(w.folder.path.stat().st_mtime),
                 "owned_by": "comfy-gateway",
                 "kind": w.mapping.kind,
+                "untested": w.untested,
             }
             for w in gateway.workflows.values()
         ]

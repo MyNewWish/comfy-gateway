@@ -132,7 +132,12 @@ class _Tools:
 
     def _list_workflows(self) -> dict[str, Any]:
         workflows = [
-            {"id": w.id, "kind": w.mapping.kind, "params": list(w.mapping.params)}
+            {
+                "id": w.id,
+                "kind": w.mapping.kind,
+                "untested": w.untested,
+                "params": list(w.mapping.params),
+            }
             for w in self.gateway.workflows.values()
         ]
         return {"workflows": workflows}
@@ -358,6 +363,8 @@ def _workflow_tool(workflow: ServedWorkflow) -> types.Tool:
     schema["properties"].update(RUN_OPTIONS)
     guide = workflow.mapping.prompt_guide
     description = f"Run the {workflow.id} Workflow ({workflow.mapping.kind})."
+    if workflow.untested:
+        description += " This Workflow is untested: no Test run has passed yet."
     if guide:
         description += f" Prompt guide: {guide}"
     return types.Tool(name=workflow.id, description=description, input_schema=schema)
@@ -367,6 +374,7 @@ def _describe(workflow: ServedWorkflow) -> dict[str, Any]:
     return {
         "id": workflow.id,
         "kind": workflow.mapping.kind,
+        "untested": workflow.untested,
         "params": _params_schema(workflow),
         "outputs": [{"name": o.name, "type": o.type} for o in workflow.mapping.outputs],
         "prompt_guide": workflow.mapping.prompt_guide,

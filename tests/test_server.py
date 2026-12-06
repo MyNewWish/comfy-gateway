@@ -18,8 +18,10 @@ import openai
 import pytest
 from openai import AsyncOpenAI
 
+from comfy_gateway.cli import main
 from comfy_gateway.config import Config
 from comfy_gateway.jobs import probe
+from comfy_gateway.output import ExitCode
 from comfy_gateway.server import Gateway, create_app
 from fakes.plugin import FakeComfy
 from test_validate_cli import add_workflow, read_mapping, write_mapping
@@ -103,6 +105,29 @@ async def test_models_lists_one_model_per_workflow(client: AsyncOpenAI) -> None:
     models = [m.id async for m in client.models.list()]
 
     assert sorted(models) == ["caption", "clip", "edit", "music", "txt2img"]
+
+
+async def test_models_mark_untested_workflows_and_still_serve_them(
+    project: Path,
+    client: AsyncOpenAI,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("CG_PROJECT_DIR", str(project))
+    assert main(["test", "txt2img", "--level", "quick"]) == ExitCode.OK, capsys.readouterr().out
+
+    listed = (await fetch(client, f"{BASE}/v1/models")).json()["data"]
+    music = (await fetch(client, f"{BASE}/v1/models/music")).json()
+
+    # Every Workflow is still listed (served); only txt2img passed a test level.
+    assert {m["id"]: m["untested"] for m in listed} == {
+        "caption": True,
+        "clip": True,
+        "edit": True,
+        "music": True,
+        "txt2img": False,
+    }
+    assert music["untested"] is True
 
 
 async def test_an_invalid_workflow_is_skipped_with_a_logged_error_and_others_are_served(

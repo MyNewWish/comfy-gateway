@@ -12,6 +12,7 @@ from pathlib import Path
 from comfy_gateway import __version__
 from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
+from comfy_gateway.levels import LEVELS
 from comfy_gateway.models_cmd import list_models
 from comfy_gateway.output import ExitCode, Reporter
 from comfy_gateway.project import init_project
@@ -182,6 +183,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "the Data folder.",
     )
     test.add_argument("workflow", help="the Workflow id")
+    test.add_argument(
+        "--level",
+        choices=LEVELS,
+        help="skip (mark untested), quick (video 1 s, image about 1K, audio 5 s), standard "
+        "(the Task's reference job) or full (standard, then a large run); a passed level is "
+        "recorded in the Workflow folder. Without it, only the Mapping's test overrides apply",
+    )
     test.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each Job (default 600)"
     )
@@ -380,7 +388,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(list_models(args.workflows, verify=args.verify, reporter=reporter))
     if args.command == "test":
         return reporter.finish(
-            test_workflow(args.workflow, timeout=args.timeout, reporter=reporter)
+            test_workflow(args.workflow, timeout=args.timeout, reporter=reporter, level=args.level)
         )
     if args.command == "serve":
         from comfy_gateway.server.serve_cmd import serve

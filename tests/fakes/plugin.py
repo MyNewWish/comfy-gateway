@@ -116,7 +116,9 @@ class FakeComfy:
             time.sleep(0.05)
 
     def configure(self, **settings: Any) -> None:
-        """Change behaviour: `stall=True` (requests hang, a busy ComfyUI), `exec_delay=<s>`."""
+        """Change behaviour: `stall=True` (requests hang, a busy ComfyUI), `exec_delay=<s>`,
+        `manager=False`, `paused=True`, `oom_above=<pixels>` (bigger prompts run out of memory).
+        """
         request = urllib.request.Request(
             f"{self.url}/__fake__/config",
             data=json.dumps(settings).encode(),

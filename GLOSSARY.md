@@ -32,7 +32,9 @@
 
 **Template**: A ready-made Source, either one of ComfyUI's official templates (set up as a Custom Workflow) or a Predefined Template.
 
-**Test run**: A Job started by `cg test` with test overrides and Fixtures, which passes only if outputs exist with the right type and dimensions and a different seed changes the output.
+**Test level**: How big a Test run is: `skip` (no run; the Workflow is untested), `quick` (video 1 s, image about 1K, audio 5 s), `standard` (the Task's reference job: video 5 s at 768 px on the long side, image 1024x1024, audio 30 s) or `full` (standard, then a large run: video 5 s at 1080p, image 2K; running out of memory there is reported, not a failure). The last level passed is kept in the Workflow folder (`tested.json`); a Workflow with none is **untested**, still served but marked so in the API and MCP model lists.
+
+**Test run**: A Job started by `cg test` with test overrides and Fixtures (and the overrides of its Test level, if any), which passes only if outputs exist with the right type and dimensions and a different seed changes the output.
 
 **Transform**: One of a closed set of value conversions applied between a Param and its Bind (mul, round_to, clamp, from_size, enum_map).
 

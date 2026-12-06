@@ -23,8 +23,10 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from mcp.client.streamable_http import streamable_http_client
 
+from comfy_gateway.cli import main
 from comfy_gateway.config import Config
 from comfy_gateway.jobs import probe
+from comfy_gateway.output import ExitCode
 from comfy_gateway.server import Gateway, create_app
 from fakes.plugin import FakeComfy
 from test_server import add_caption_workflow, append_env
@@ -106,6 +108,47 @@ async def test_list_workflows_over_streamable_http(gateway: Gateway) -> None:
         "edit": "image_edit",
         "caption": "text",
     }
+
+
+def pass_quick_test(project: Path, monkeypatch: pytest.MonkeyPatch, workflow: str) -> None:
+    monkeypatch.setenv("CG_PROJECT_DIR", str(project))
+    assert main(["test", workflow, "--level", "quick"]) == ExitCode.OK
+
+
+async def test_list_workflows_marks_untested_workflows_and_still_serves_them(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pass_quick_test(project, monkeypatch, "txt2img")
+    gateway = start_gateway(project)
+    try:
+        async with connect(gateway) as mcp:
+            listed = structured(await mcp.call_tool("list_workflows", {}))
+            described = structured(await mcp.call_tool("describe_workflow", {"workflow": "edit"}))
+    finally:
+        gateway.close()
+
+    assert {w["id"]: w["untested"] for w in listed["workflows"]} == {
+        "txt2img": False,
+        "edit": True,
+        "caption": True,
+    }
+    assert described["untested"] is True
+
+
+async def test_per_workflow_tools_say_when_a_workflow_is_untested(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pass_quick_test(project, monkeypatch, "txt2img")
+    append_env(project, MCP_TOOLS="per_workflow")
+    gateway = start_gateway(project)
+    try:
+        async with connect(gateway) as mcp:
+            tools = {t.name: t for t in (await mcp.list_tools()).tools}
+    finally:
+        gateway.close()
+
+    assert "untested" in (tools["edit"].description or "")
+    assert "untested" not in (tools["txt2img"].description or "")
 
 
 async def test_describe_then_run_returns_path_and_url_without_inline_image(
