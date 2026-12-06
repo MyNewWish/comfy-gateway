@@ -196,7 +196,8 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=LEVELS,
         help="skip (mark untested), quick (video 1 s, image about 1K, audio 5 s), standard "
         "(the Task's reference job) or full (standard, then a large run); a passed level is "
-        "recorded in the Workflow folder. Without it, only the Mapping's test overrides apply",
+        "recorded in the Workflow folder. Default: standard for a Predefined Template, quick "
+        "for a Custom Workflow",
     )
     test.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each Job (default 600)"

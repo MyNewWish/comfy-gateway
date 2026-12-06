@@ -21,9 +21,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from comfy_gateway import templates
-from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import Mapping
-from comfy_gateway.workflows import MANIFEST_FILE, WorkflowFolder
+from comfy_gateway.workflows import WorkflowFolder
 
 LEVELS = ("skip", "quick", "standard", "full")
 SKIP = "skip"
@@ -84,15 +83,21 @@ def plan(level: str, task: str | None, loaded: Mapping) -> LevelPlan:
     )
 
 
+def default_level(spec: str) -> str:
+    """The Test level of a Source set up, or a Workflow tested, without a level.
+
+    `standard` (the Task's reference job) for a Predefined Template, whose run
+    time feeds the comparison; `quick` for a Custom Workflow (ComfyUI's official
+    templates included), which only needs to prove it runs.
+    """
+    return "standard" if templates.named_by(spec) else "quick"
+
+
 def workflow_task(folder: WorkflowFolder, loaded: Mapping) -> str | None:
     """The Task a Test run sizes for: the Mapping's first Task, else its Template's."""
     tasks = loaded.tasks
     if not tasks:
-        try:
-            spec = Manifest.load(folder.path / MANIFEST_FILE).source_spec
-        except ManifestError:
-            spec = ""
-        template = templates.named_by(spec)
+        template = templates.named_by(folder.source_spec())
         tasks = template.tasks if template else []
     return tasks[0] if tasks else None
 

@@ -189,14 +189,34 @@ def test_a_failed_test_run_does_not_record_its_level(
     assert recorded_level(project, "txt2img") == "quick"
 
 
-def test_without_a_level_only_the_mappings_test_overrides_apply_and_nothing_is_recorded(
+def test_without_a_level_a_custom_workflow_is_tested_and_recorded_at_quick(
     project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
 ) -> None:
     add_workflow(project, "txt2img")
 
-    assert main(["test", "txt2img"]) == ExitCode.OK, capsys.readouterr().out
-    assert inputs_sent(fake_comfy, "width", "height") == [(256, 256), (256, 256)]
-    assert recorded_level(project, "txt2img") is None
+    code = main(["test", "txt2img"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert inputs_sent(fake_comfy, "width", "height") == [(680, 1024), (680, 1024)]
+    assert out.splitlines()[-1].startswith("PASS txt2img level=quick dir=")
+    assert recorded_level(project, "txt2img") == "quick"
+
+
+def test_without_a_level_a_predefined_template_is_tested_and_recorded_at_standard(
+    project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
+) -> None:
+    install_models(fake_comfy, "z-image-turbo")
+    code = main(["setup", "template:z-image-turbo", "--test", "skip"])
+    assert code == ExitCode.OK, capsys.readouterr().out
+
+    code = main(["test", "z-image-turbo"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert inputs_sent(fake_comfy, "width", "height") == [(1024, 1024), (1024, 1024)]
+    assert out.splitlines()[-1].startswith("PASS z-image-turbo level=standard dir=")
+    assert recorded_level(project, "z-image-turbo") == "standard"
 
 
 def test_full_reports_a_large_run_out_of_memory_without_failing_the_workflow(

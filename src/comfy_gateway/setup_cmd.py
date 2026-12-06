@@ -69,12 +69,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from comfy_gateway import mapping, templates
+from comfy_gateway import mapping
 from comfy_gateway.comfy_client import ComfyClient
 from comfy_gateway.commands import load_config, node_definitions, require_comfy
 from comfy_gateway.config import Config
 from comfy_gateway.jsonfile import write_json
-from comfy_gateway.levels import SKIP
+from comfy_gateway.levels import SKIP, default_level
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
@@ -232,6 +232,8 @@ class _Run:
         node_defs = restart.node_defs
         for source in pending:
             if restart.needed is not None:
+                # Untested until its Test run, after the restart.
+                source.opened.folder.set_tested(None)
                 fields = {"source": source.opened.spec}
                 outcomes[source.index] = _Outcome(
                     "RESTART_PENDING", source.opened.workflow_id, fields, ExitCode.OK
@@ -388,16 +390,6 @@ def setup_workflow(
         reporter.item(outcome.code, outcome.subject, **outcome.fields)
         first = first or outcome.exit_code
     return first
-
-
-def default_level(spec: str) -> str:
-    """The Test level of a Source set up without `--test`.
-
-    `standard` (the Task's reference job) for a Predefined Template, whose run
-    time feeds the comparison; `quick` for a Custom Workflow, which only needs
-    to prove it runs.
-    """
-    return "standard" if templates.named_by(spec) else "quick"
 
 
 def _check_quietly(

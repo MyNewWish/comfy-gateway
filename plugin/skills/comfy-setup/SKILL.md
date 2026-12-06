@@ -78,10 +78,10 @@ To restart by hand: `cg restart` (exit 0 `RESTARTED <url> method=`; exit 10 `BUS
 
 ## Test run
 
-`cg test <id> --level standard`: two runs with different seeds, outputs checked, at a level as in step 3; a pass records the level. `--level skip` prints `UNTESTED <id>` and marks the Workflow untested.
+`cg test <id> --level standard`: two runs with different seeds, outputs checked, at a level as in step 3 (left out: `standard` for a Predefined Template, `quick` for the rest); a pass records the level. `--level skip` prints `UNTESTED <id>` and marks the Workflow untested.
 
-- exit 0: `PASS <id> [level=] dir=`. `LARGE_RUN_OOM <id> job=` means the `full` large run ran out of memory: relay it as the machine's limit, not a failure.
-- exit 8: `FAIL <id> problems=N dir=` after problem lines:
+- exit 0: `PASS <id> level= dir=`. `LARGE_RUN_OOM <id> job=` means the `full` large run ran out of memory: relay it as the machine's limit, not a failure.
+- exit 8: `FAIL <id> problems=N level= dir=` after problem lines:
   - `MISSING_FIXTURE`: the user puts a sample file at `fixtures/<param>.<ext>` in the Project folder.
   - `WRONG_SIZE`, `WRONG_DURATION`, `SEED_IGNORED`: a Param drives the wrong field; follow **Mapping**.
   - `JOB_FAILED`, `MISSING_OUTPUT`, `WRONG_TYPE`: relay `detail=`; the Job folder is under `dir=`.

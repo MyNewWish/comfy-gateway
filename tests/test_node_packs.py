@@ -191,6 +191,9 @@ def test_without_restart_consent_comfyui_is_never_restarted_and_one_restart_need
         f"RESTART_PENDING fancy source={source}",
         f"RESTART_PENDING fancier source={tmp_path / 'fancier.json'}",
     ]
+    for workflow in ("fancy", "fancier"):
+        tested = project / "workflows" / workflow / "tested.json"
+        assert json.loads(tested.read_text()) == {"level": None}  # untested until then
 
 
 def test_with_restart_consent_several_picks_needing_packs_share_one_restart(

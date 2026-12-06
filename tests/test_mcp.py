@@ -110,15 +110,15 @@ async def test_list_workflows_over_streamable_http(gateway: Gateway) -> None:
     }
 
 
-def pass_quick_test(project: Path, monkeypatch: pytest.MonkeyPatch, workflow: str) -> None:
+def skip_test(project: Path, monkeypatch: pytest.MonkeyPatch, workflow: str) -> None:
     monkeypatch.setenv("CG_PROJECT_DIR", str(project))
-    assert main(["test", workflow, "--level", "quick"]) == ExitCode.OK
+    assert main(["test", workflow, "--level", "skip"]) == ExitCode.OK
 
 
 async def test_list_workflows_marks_untested_workflows_and_still_serves_them(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pass_quick_test(project, monkeypatch, "txt2img")
+    skip_test(project, monkeypatch, "edit")
     gateway = start_gateway(project)
     try:
         async with connect(gateway) as mcp:
@@ -127,10 +127,11 @@ async def test_list_workflows_marks_untested_workflows_and_still_serves_them(
     finally:
         gateway.close()
 
+    # Only the skipped one: no recorded test state (set up before it existed) is unknown.
     assert {w["id"]: w["untested"] for w in listed["workflows"]} == {
         "txt2img": False,
         "edit": True,
-        "caption": True,
+        "caption": False,
     }
     assert described["untested"] is True
 
@@ -138,7 +139,7 @@ async def test_list_workflows_marks_untested_workflows_and_still_serves_them(
 async def test_per_workflow_tools_say_when_a_workflow_is_untested(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pass_quick_test(project, monkeypatch, "txt2img")
+    skip_test(project, monkeypatch, "edit")
     append_env(project, MCP_TOOLS="per_workflow")
     gateway = start_gateway(project)
     try:
