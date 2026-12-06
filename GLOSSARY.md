@@ -6,6 +6,8 @@
 
 **Catalog**: The bundled list of known models with pinned download URLs, sizes and SHA-256, used to resolve models a workflow names without a link. Seeded from IV Studio's model list.
 
+**Custom Workflow**: A Workflow set up from the user's own workflow file or URL, or from one of ComfyUI's official templates. Its Task is guessed at setup and may be corrected in its Mapping; it never gets a fast / balanced / best_quality label and is never updated automatically.
+
 **Data folder**: The gitignored folder (`CG_DATA_DIR`) that holds inputs, outputs, Test runs, logs and Trust reports. Never holds configuration.
 
 **Fixture**: A bundled sample input (image, audio, video, mask) used by Test runs where a Workflow needs reference inputs.
@@ -20,11 +22,15 @@
 
 **Param**: A named, typed input of a Workflow as clients see it (prompt, width, seed, images, duration, ...), with default and limits.
 
+**Predefined Template**: A curated, tested Template shipped with `cg`, set up with `cg setup template:<name>`. Its `template.json` names the Tasks it serves, a label within each Task (`fast`, `balanced`, `best_quality`), a one-line `pick_if` and a `version` used to detect updates.
+
 **Project folder**: The user-owned, committable folder created by `cg init` holding `.env`, launch scripts and Workflows. Runs without any LLM.
 
 **Source**: What `cg setup` starts from: a workflow file (UI or API format), a Template, or a URL.
 
-**Template**: A ready-made Source, either one of ComfyUI's official templates or one of this project's curated, tested ones.
+**Task**: What the user wants to make, one of six fixed categories: `text2image`, `image2image`, `text2video`, `image2video`, `text2audio`, `reference2audio`. A Workflow can serve several. Separate from the Mapping's `kind`, which is the output type.
+
+**Template**: A ready-made Source, either one of ComfyUI's official templates (set up as a Custom Workflow) or a Predefined Template.
 
 **Test run**: A Job started by `cg test` with test overrides and Fixtures, which passes only if outputs exist with the right type and dimensions and a different seed changes the output.
 

@@ -1,4 +1,8 @@
 {
   "title": "Z-Image Turbo text to image",
-  "description": "Photorealistic 8-step text-to-image with Z-Image Turbo (int8) and a Qwen3 4B text encoder."
+  "description": "Photorealistic 8-step text-to-image with Z-Image Turbo (int8) and a Qwen3 4B text encoder.",
+  "tasks": ["text2image"],
+  "label": "balanced",
+  "pick_if": "you want photorealistic images with good prompt following and can spare a few more seconds than FLUX.2 Klein",
+  "version": "1"
 }

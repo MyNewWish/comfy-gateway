@@ -70,6 +70,71 @@ def test_cg_templates_lists_the_six_curated_templates_with_their_kind(
         assert f"source=template:{name}" in listed[name]
 
 
+TASKS_AND_LABELS = {
+    "z-image-turbo": ("text2image", "balanced"),
+    "flux2-klein-txt2img": ("text2image", "fast"),
+    "qwen-image-edit": ("image2image", "balanced"),
+    "ltx-t2v": ("text2video", "balanced"),
+    "wan-i2v": ("image2video", "balanced"),
+    "ace-step-music": ("text2audio", "balanced"),
+}
+
+
+def fields(line: str) -> dict[str, str]:
+    """The `key=value` fields of an item line, JSON-quoted values unquoted."""
+    pairs = re.findall(r'(\w+)=("(?:[^"\\]|\\.)*"|\S+)', line)
+    return {key: json.loads(value) if value.startswith('"') else value for key, value in pairs}
+
+
+def test_cg_templates_lists_each_predefined_template_with_its_task_label_and_pick_if(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = main(["templates"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    listed = {line.split()[1]: fields(line) for line in lines(out, "TEMPLATE")}
+    assert set(listed) == set(TASKS_AND_LABELS)
+    for name, (task, label) in TASKS_AND_LABELS.items():
+        row = listed[name]
+        assert row["section"] == "predefined"
+        assert row["tasks"] == task
+        assert row["label"] == label
+        assert row["pick_if"].strip()
+        assert row["version"].strip()
+
+
+def test_cg_templates_task_lists_only_the_templates_serving_that_task(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = main(["templates", "--task", "text2image"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert {line.split()[1] for line in lines(out, "TEMPLATE")} == {
+        "z-image-turbo",
+        "flux2-klein-txt2img",
+    }
+
+
+def test_cg_templates_task_with_no_template_lists_nothing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = main(["templates", "--task", "reference2audio"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    assert lines(out, "TEMPLATE") == []
+
+
+def test_cg_templates_unknown_task_is_an_error(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["templates", "--task", "text2banana"])
+
+    assert exit_info.value.code == ExitCode.USAGE
+    assert lines(capsys.readouterr().out, "TEMPLATE") == []
+
+
 @pytest.fixture
 def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))

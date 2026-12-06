@@ -2,7 +2,8 @@
 
 Each Template is a folder next to this file holding the API-format
 `workflow.json`, a hand-written `mapping.json` (Params, outputs, `prompt_guide`,
-test overrides), `template.json` (title, description) and optionally
+test overrides), `template.json` (title, description, `tasks`, `label`,
+`pick_if`, `version`) and optionally
 `fixtures/<param>.<ext>`, reference inputs for its Test run. Their models are in
 the bundled Catalog (`comfy_gateway/models/catalog.json`) with pinned URLs,
 sizes and SHA-256. `cg setup template:<name>` uses a curated Template before
@@ -17,6 +18,9 @@ from pathlib import Path
 from typing import Any, cast
 
 TEMPLATES_DIR = Path(__file__).parent
+
+TASKS = ("text2image", "image2image", "text2video", "image2video", "text2audio", "reference2audio")
+"""The fixed Tasks a Template can serve, separate from its Mapping's `kind` (the output type)."""
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,24 @@ class CuratedTemplate:
     @property
     def description(self) -> str:
         return str(self._json("template.json").get("description", ""))
+
+    @property
+    def tasks(self) -> list[str]:
+        """The Tasks this Template serves (one Template can serve several)."""
+        return [str(task) for task in self._json("template.json").get("tasks", [])]
+
+    @property
+    def label(self) -> str:
+        """`fast`, `balanced` or `best_quality`, relative to the other Templates of its Task."""
+        return str(self._json("template.json").get("label", ""))
+
+    @property
+    def pick_if(self) -> str:
+        return str(self._json("template.json").get("pick_if", ""))
+
+    @property
+    def version(self) -> str:
+        return str(self._json("template.json").get("version", ""))
 
     @property
     def fixtures(self) -> list[Path]:
