@@ -101,14 +101,20 @@ def _build_parser() -> argparse.ArgumentParser:
         "a curated Template (see `cg templates`) or one of ComfyUI's official templates, "
         "or a URL to JSON, a GitHub or Hugging Face "
         "file, or a PNG/WebP with an embedded workflow), write its Workflow folder, "
-        "generate and validate the Mapping, and run a Test run.",
+        "generate and validate the Mapping, and run a Test run. With several Sources, "
+        "all are checked first, one with blockers is dropped, the rest install in order, "
+        "and a summary gives each one READY, FAILED or DROPPED.",
     )
     setup.add_argument(
-        "source",
-        nargs="?",
-        help="a workflow file, template:<name> or a URL (with --from-manifest: a Workflow id)",
+        "sources",
+        nargs="*",
+        metavar="source",
+        help="workflow files, template:<name> or URLs, mixed (with --from-manifest: one "
+        "Workflow id)",
     )
-    setup.add_argument("--name", help="the Workflow id (default: from the Source)")
+    setup.add_argument(
+        "--name", help="the Workflow id (default: from the Source; only with a single Source)"
+    )
     setup.add_argument(
         "--yes",
         action="store_true",
@@ -330,16 +336,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(validate_workflows(args.workflows, reporter=reporter))
     if args.command == "setup":
         if args.from_manifest:
+            if len(args.sources) > 1:
+                parser.error("--from-manifest takes at most one Workflow id")
             code = setup_from_manifest(
-                args.source,
+                args.sources[0] if args.sources else None,
                 reporter=reporter,
                 yes=args.yes,
                 verify_existing=args.verify_existing,
                 force=args.force,
             )
             return reporter.finish(code)
-        if args.source is None:
+        if not args.sources:
             parser.error("setup needs a source (or --from-manifest)")
+        if args.name is not None and len(args.sources) > 1:
+            parser.error("--name only applies to a single Source")
+        if args.check and len(args.sources) > 1:
+            parser.error("--check takes a single Source for now")
         model_urls: dict[str, str] = {}
         for choice in args.model:
             filename, sep, url = str(choice).partition("=")
@@ -347,7 +359,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 parser.error(f"--model needs FILE=URL, got {choice!r}")
             model_urls[filename] = url
         code = setup_workflow(
-            args.source,
+            args.sources,
             name=args.name,
             timeout=args.timeout,
             reporter=reporter,

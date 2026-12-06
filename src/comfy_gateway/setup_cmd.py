@@ -1,4 +1,11 @@
-"""`cg setup <source>`: turn a Source into a Workflow folder and prove it with a Test run.
+"""`cg setup <source>...`: turn Sources into Workflow folders and prove them with Test runs.
+
+With several Sources (mixed: files, `template:<name>`, URLs), every Source is
+checked first; one with blockers is dropped (`DROPPED blockers=`, with its check
+lines) and the rest install one after another, a failure not stopping the others.
+The end summary has one line per Source: `READY`, `FAILED reason=` or `DROPPED`.
+At a terminal, Approvals and download confirmations are not blockers: the install
+phase asks for them. The steps below are those of one Source.
 
 The pipeline, one step after another (later tickets slot in where marked):
 
@@ -39,9 +46,12 @@ Test run, 9 downloads await confirmation, 10 ComfyUI busy (restart refused).
 
 from __future__ import annotations
 
+import copy
+import io
 import shutil
-from collections.abc import Mapping
-from dataclasses import dataclass
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TextIO, cast
 
@@ -54,7 +64,7 @@ from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
 from comfy_gateway.models import CatalogError, bound_requirement, prepare_models
 from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, reload_nodes
-from comfy_gateway.output import ExitCode, Reporter
+from comfy_gateway.output import ExitCode, Item, Reporter
 from comfy_gateway.sources import Source, SourceError, read
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.workflows import (
@@ -78,8 +88,56 @@ class OpenedSource:
     manifest: Manifest
 
 
+BLOCKERS = (
+    "SOURCE_ERROR",
+    "INVALID_MANIFEST",
+    "INVALID_CATALOG",
+    "UNKNOWN_NODE",
+    "REMOTE",
+    "NO_CUSTOM_NODES_DIR",
+    "TRUST_ERROR",
+    "NEEDS_APPROVAL",
+    "UNRESOLVED",
+    "CHOOSE",
+    "MISSING_SECRET",
+    "NO_SPACE",
+    "NO_MODELS_DIR",
+    "HASH_MISMATCH",
+    "CONFIRM",
+)
+"""Item codes of the check phase that keep a Source from installing."""
+
+MANIFEST_FIXES = ("NEEDS_APPROVAL", "UNRESOLVED", "CHOOSE", "MISSING_SECRET", "CONFIRM")
+"""Blockers fixed through the Manifest (a pinned commit, a model URL): a dropped Source keeps it."""
+
+ASKED = ("NEEDS_APPROVAL", "CONFIRM")
+"""Blockers the install phase asks about at a terminal, so they do not drop a Source there."""
+
+
+@dataclass
+class _Checked:
+    """A Source after the quiet check that precedes installing it."""
+
+    spec: str
+    opened: OpenedSource | None
+    items: list[Item]
+    code: ExitCode
+    blockers: list[str]
+    manifest: Manifest | None
+
+
+@dataclass
+class _Outcome:
+    """One Source's line in the end summary."""
+
+    code: str
+    subject: str
+    fields: dict[str, str]
+    exit_code: ExitCode
+
+
 def setup_workflow(
-    spec: str,
+    specs: Sequence[str],
     *,
     name: str | None,
     timeout: float,
@@ -91,7 +149,14 @@ def setup_workflow(
     force: bool = False,
     check: bool = False,
 ) -> ExitCode:
-    """Set a Source up (the install phase), or with `check` only report its blockers."""
+    """Set up one or several Sources, or with `check` only report one Source's blockers.
+
+    Every Source is checked first (quietly: only a dropped Source's check lines are
+    shown); a Source with blockers is dropped, the others install one after another,
+    and a failure does not stop the rest. The end summary has one line per Source:
+    `READY`, `FAILED reason=` or `DROPPED blockers=`. The exit code is 0 only when
+    every Source is ready, else the first failure's code.
+    """
     config = load_config(reporter)
     if config is None:
         return ExitCode.ERROR
@@ -99,10 +164,11 @@ def setup_workflow(
     node_defs = None if comfy is None else node_definitions(comfy, reporter)
     if comfy is None or node_defs is None:
         return ExitCode.COMFY_DOWN
-    opened = open_source(spec, name, config, reporter)
-    if isinstance(opened, ExitCode):
-        return opened
     if check:
+        # One Source for now; a check over several Sources comes with disk space totals.
+        opened = open_source(specs[0], name, config, reporter)
+        if isinstance(opened, ExitCode):
+            return opened
         return check_source(
             opened,
             config=config,
@@ -113,19 +179,137 @@ def setup_workflow(
             verify_existing=verify_existing,
             model_urls=model_urls,
         )
-    return install_source(
-        opened,
+    at_terminal = (stdin or sys.stdin).isatty()
+    checked = [
+        _check_quietly(
+            spec,
+            name,
+            config=config,
+            comfy=comfy,
+            node_defs=node_defs,
+            reporter=reporter,
+            yes=yes,
+            verify_existing=verify_existing,
+            model_urls=model_urls,
+            at_terminal=at_terminal,
+        )
+        for spec in specs
+    ]
+    outcomes: list[_Outcome] = []
+    installed = 0
+    for source in checked:
+        if source.opened is None or source.blockers:
+            outcomes.append(_drop(source, reporter))
+            continue
+        for item in source.items:
+            if item.code == "SOURCE":
+                reporter.item(item.code, item.subject, **item.fields)
+        if installed:
+            # An earlier Source may have installed Node packs and restarted ComfyUI.
+            fresh = node_definitions(comfy, reporter)
+            if fresh is None:
+                outcomes.append(_failed(source.opened, ExitCode.COMFY_DOWN))
+                continue
+            node_defs = fresh
+        installed += 1
+        code = install_source(
+            source.opened,
+            config=config,
+            comfy=comfy,
+            node_defs=node_defs,
+            reporter=reporter,
+            timeout=timeout,
+            yes=yes,
+            verify_existing=verify_existing,
+            model_urls=model_urls,
+            stdin=stdin,
+            force=force,
+        )
+        if code == ExitCode.OK:
+            folder = source.opened.folder.path.as_posix()
+            outcomes.append(_Outcome("READY", source.opened.workflow_id, {"dir": folder}, code))
+        else:
+            outcomes.append(_failed(source.opened, code))
+    first = ExitCode.OK
+    for outcome in outcomes:
+        reporter.item(outcome.code, outcome.subject, **outcome.fields)
+        first = first or outcome.exit_code
+    return first
+
+
+def _check_quietly(
+    spec: str,
+    name: str | None,
+    *,
+    config: Config,
+    comfy: ComfyClient,
+    node_defs: dict[str, Any],
+    reporter: Reporter,
+    yes: bool,
+    verify_existing: bool,
+    model_urls: Mapping[str, str] | None,
+    at_terminal: bool,
+) -> _Checked:
+    """The check phase with its lines held back: shown only if the Source is dropped.
+
+    The check works on a copy of the Source and its Manifest, so the install phase
+    starts afresh and prints its own lines (no line appears twice).
+    """
+    held = Reporter(reporter.command, json_summary=False, out=io.StringIO())
+    opened = open_source(spec, name, config, held)
+    if isinstance(opened, ExitCode):
+        return _Checked(spec, None, held.items, opened, ["SOURCE_ERROR"], None)
+    trial = replace(
+        opened, source=copy.deepcopy(opened.source), manifest=copy.deepcopy(opened.manifest)
+    )
+    code = check_source(
+        trial,
         config=config,
         comfy=comfy,
         node_defs=node_defs,
-        reporter=reporter,
-        timeout=timeout,
+        reporter=held,
         yes=yes,
         verify_existing=verify_existing,
         model_urls=model_urls,
-        stdin=stdin,
-        force=force,
     )
+    found: list[str] = []
+    for item in held.items:
+        if item.code not in BLOCKERS or item.code in found:
+            continue
+        if item.code == "NEEDS_APPROVAL" and item.fields.get("reason") == "pickle":
+            # Only a download into quarantine can scan it: the install phase does that.
+            continue
+        if at_terminal and item.code in ASKED:
+            continue
+        found.append(item.code)
+    if code != ExitCode.OK and not found and not any(i.code in BLOCKERS for i in held.items):
+        found.append(code.name)
+    return _Checked(spec, opened, held.items, code, found, trial.manifest)
+
+
+def _drop(source: _Checked, reporter: Reporter) -> _Outcome:
+    """Show a dropped Source's check lines and save its Manifest.
+
+    The Manifest is where the fixes go: `cg approve` finds the pinned Node pack
+    commits there, and a model's URL can be written into it before setting up again.
+    """
+    for item in source.items:
+        reporter.item(item.code, item.subject, **item.fields)
+    subject = source.spec
+    if source.opened is not None:
+        subject = source.opened.workflow_id
+        if source.manifest is not None and (
+            source.manifest.node_packs or set(source.blockers) & set(MANIFEST_FIXES)
+        ):
+            source.opened.folder.path.mkdir(parents=True, exist_ok=True)
+            source.manifest.save(source.opened.folder.path / MANIFEST_FILE)
+    fields = {"blockers": ",".join(source.blockers), "source": source.spec}
+    return _Outcome("DROPPED", subject, fields, source.code or ExitCode.ERROR)
+
+
+def _failed(opened: OpenedSource, code: ExitCode) -> _Outcome:
+    fields = {"reason": code.name.lower(), "exit": str(int(code)), "source": opened.spec}
+    return _Outcome("FAILED", opened.workflow_id, fields, code)
 
 
 def open_source(
@@ -310,11 +494,8 @@ def install_source(
         reporter.item("INVALID", workflow_id, problems=str(len(problems)))
         return ExitCode.VALIDATION_FAILED
 
-    # 7. Test run
-    code = test_workflow(workflow_id, timeout=timeout, reporter=reporter)
-    if code == ExitCode.OK:
-        reporter.item("READY", workflow_id, dir=folder.path.as_posix())
-    return code
+    # 7. Test run (`READY` is the caller's summary line)
+    return test_workflow(workflow_id, timeout=timeout, reporter=reporter)
 
 
 def _record_model_links(
