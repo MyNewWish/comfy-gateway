@@ -69,6 +69,11 @@ class Catalog:
                 entries += _read(path, config.hf_endpoint)
         return cls(tuple(entries))
 
+    @classmethod
+    def bundled(cls) -> Catalog:
+        """The bundled Catalog alone, for when there is no Project."""
+        return cls(tuple(_read(BUNDLED, DEFAULT_HF_ENDPOINT)))
+
     def find(self, filename: str) -> CatalogEntry | None:
         """The entry for `filename`: by name or alternative name first, then by pattern."""
         base = basename(filename)
