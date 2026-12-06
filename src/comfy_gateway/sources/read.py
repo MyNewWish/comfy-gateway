@@ -59,6 +59,8 @@ class Source:
     """A curated Template's hand-written Mapping, used instead of a generated one."""
     fixtures: tuple[Path, ...] = field(default=())
     """A curated Template's reference inputs for its Test run (`<param>.<ext>`)."""
+    version: str | None = None
+    """A Predefined Template's `version`, recorded in the Manifest to detect updates."""
 
     @property
     def format(self) -> str:
@@ -135,6 +137,7 @@ def _template(spec: str, name: str, config: Config) -> Source:
             template.name,
             mapping=template.mapping,
             fixtures=tuple(template.fixtures),
+            version=template.version or None,
         )
     places: list[str] = []
     if config.comfy_url:

@@ -81,8 +81,9 @@ class Manifest:
         spec = cast(dict[str, Any], source).get("spec") if isinstance(source, dict) else None
         return spec if isinstance(spec, str) else ""
 
-    def set_source(self, spec: str) -> None:
-        self.data["source"] = {"spec": spec}
+    def set_source(self, spec: str, version: str | None = None) -> None:
+        """Record what the Workflow was set up from, with a Predefined Template's `version`."""
+        self.data["source"] = {"spec": spec, **({"version": version} if version else {})}
 
     def add_model_link(self, link: ModelLink) -> None:
         """Record a model link from the Source; fields already in the entry win."""

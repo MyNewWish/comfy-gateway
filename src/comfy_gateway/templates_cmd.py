@@ -7,6 +7,7 @@ One line per Template in the predefined section::
         description= state=installed|partial|not_installed|unknown [remaining=<bytes>]
         size=<bytes>|unknown need_gb=|unknown [gpu_gb=] rating=ok|tight|insufficient|unknown
         [note="slower, offloads"] requires=none|HF_TOKEN [licence=<url>]
+        [installed_version=<version>|unknown [update_available=yes]]
 
 `state` is `installed` when a Workflow set up from the Template is in the Project
 and all its models are on disk, `partial` (with the bytes still to download) when
@@ -15,6 +16,11 @@ Project, no `COMFY_ROOT`, or a remote ComfyUI). `size` is the whole download.
 The VRAM rating is the one `cg setup` prints (Catalog sizes, or the Manifest's
 `min_vram_gb`): rows rated `insufficient` are hidden unless `--all`; without a
 detected GPU the rating is `unknown` and nothing is hidden.
+
+An installed Template shows the `version` its Workflow was set up from (recorded
+in the Manifest's `source`), and `update_available=yes` when the shipped
+`version` is newer. Updating is re-running `cg setup template:<name>`, which
+merges the Mapping and keeps the user's edits. Custom Workflows are never flagged.
 
 ComfyUI is not needed: the models are read from each installed Workflow's
 Manifest, else from the Template's graph and the Catalog, and looked up in
@@ -117,9 +123,38 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
         fields["requires"] = "HF_TOKEN" if licences else "none"
         if licences:
             fields["licence"] = ",".join(licences)
+        if manifest is not None:
+            fields.update(_update(_recorded_version(manifest), template.version))
         reporter.item("TEMPLATE", template.name, **fields)
     list_custom(task, reporter)
     return ExitCode.OK
+
+
+def _recorded_version(manifest: Manifest) -> str | None:
+    """The Template `version` a Workflow was set up from (none before versions were recorded)."""
+    source: Any = manifest.data.get("source")
+    return as_str(cast(dict[str, Any], source).get("version")) if isinstance(source, dict) else None
+
+
+def _update(installed: str | None, shipped: str) -> dict[str, str]:
+    """`update_available` when the shipped version is newer than the one set up.
+
+    A Workflow set up before versions were recorded is never flagged: its version is unknown.
+    """
+    if installed is None:
+        return {"installed_version": "unknown"}
+    fields = {"installed_version": installed}
+    if shipped and _version_key(shipped) > _version_key(installed):
+        fields["update_available"] = "yes"
+    return fields
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    """Dotted numbers compare numerically (`10` is newer than `9`); other text sorts lowest."""
+    try:
+        return tuple(int(part) for part in version.split("."))
+    except ValueError:
+        return ()
 
 
 def _state(models: list[_Model], workflow: bool, folders: ModelFolders | None) -> dict[str, str]:
