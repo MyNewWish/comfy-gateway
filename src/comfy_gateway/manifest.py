@@ -92,7 +92,7 @@ class Manifest:
         """Record what the Workflow was set up from, with a Predefined Template's `version`."""
         self.data["source"] = {"spec": spec, **({"version": version} if version else {})}
 
-    def seed(self, seed: dict[str, Any]) -> None:
+    def apply_template_seed(self, seed: dict[str, Any]) -> None:
         """Take a Predefined Template's `min_vram_gb` and `node_packs`.
 
         The Template's values win, so a newer version's take effect on re-running

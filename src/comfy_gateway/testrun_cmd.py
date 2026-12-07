@@ -90,7 +90,11 @@ def test_workflow(
         if param.type not in MEDIA_TYPES or param_name in request or param.default is not None:
             continue
         fixture = find_fixture(
-            config.fixtures_dir, param_name, param.type, workflow=name, named=not param.required
+            config.fixtures_dir,
+            param_name,
+            param.type,
+            workflow=name,
+            param_named_only=not param.required,
         )
         if fixture is None:
             if param.required:
@@ -149,18 +153,18 @@ def find_fixture(
     kind: str,
     *,
     workflow: str | None = None,
-    named: bool = False,
+    param_named_only: bool = False,
 ) -> Path | None:
     """The first fixture for a media Param, or None.
 
     Looked for in order: `fixtures/<workflow>/<param>.*` (a Predefined Template's own
     fixtures, copied there by `cg setup`), `fixtures/<param>.*`, `fixtures/<type>.*`,
-    then the bundled `<type>.*`. With `named` (an optional media Param, left out of
+    then the bundled `<type>.*`. With `param_named_only` (an optional media Param, left out of
     the Test run unless a fixture names it), only the first two.
     """
     places = [(project_fixtures / workflow, param)] if workflow else []
     places.append((project_fixtures, param))
-    if not named:
+    if not param_named_only:
         places += [(project_fixtures, kind), (BUNDLED_FIXTURES, kind)]
     for folder, stem in places:
         if folder.is_dir():
