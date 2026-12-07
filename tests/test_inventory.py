@@ -70,7 +70,7 @@ def test_a_template_with_nothing_on_disk_shows_not_installed_its_download_size_a
 
     assert row["state"] == "not_installed"
     assert row["size"] == str(sum(Z_IMAGE.values()))
-    assert (row["need_gb"], row["gpu_gb"], row["rating"]) == ("13", "24", "ok")
+    assert (row["need_gb"], row["gpu_gb"], row["rating"]) == ("6.6", "24", "ok")
     assert row["requires"] == "none"
     assert "remaining" not in row
 
@@ -120,7 +120,7 @@ def test_a_gated_template_requires_a_hugging_face_token_and_its_licence(
     assert "licence" not in listed["wan-i2v"]
 
 
-def test_a_small_gpu_hides_templates_rated_insufficient_unless_all(
+def test_each_template_is_rated_by_its_largest_model_on_a_16gb_gpu(
     project: Path, fake_nvidia_smi: FakeNvidiaSmi, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake_nvidia_smi.set_gpus(small_gpu(16))
@@ -134,6 +134,31 @@ def test_a_small_gpu_hides_templates_rated_insufficient_unless_all(
     assert everything["qwen-image-edit"]["gpu_gb"] == "16"
 
 
+def test_models_loaded_one_at_a_time_need_only_the_largest_one_in_vram(
+    project: Path, fake_nvidia_smi: FakeNvidiaSmi, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_nvidia_smi.set_gpus(small_gpu(16))
+
+    ltx = inventory(capsys)["ltx-t2v"]
+
+    assert int(ltx["size"]) / 1024**3 > 35
+    assert float(ltx["need_gb"]) < 24
+    assert ltx["rating"] == "tight"
+
+
+def test_a_small_gpu_hides_templates_rated_insufficient_unless_all(
+    project: Path, fake_nvidia_smi: FakeNvidiaSmi, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_nvidia_smi.set_gpus(small_gpu(8))
+
+    shown = inventory(capsys)
+    everything = inventory(capsys, "--all")
+
+    assert everything["ltx-t2v"]["rating"] == "insufficient"
+    assert "ltx-t2v" not in shown
+    assert shown["z-image-turbo"]["rating"] == "ok"
+
+
 def test_tight_templates_are_shown_and_marked_slower_offloading(
     project: Path, fake_nvidia_smi: FakeNvidiaSmi, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -141,8 +166,8 @@ def test_tight_templates_are_shown_and_marked_slower_offloading(
 
     listed = inventory(capsys)
 
-    assert listed["wan-i2v"]["rating"] == "tight"
-    assert listed["wan-i2v"]["note"] == "slower, offloads"
+    assert listed["ltx-t2v"]["rating"] == "tight"
+    assert listed["ltx-t2v"]["note"] == "slower, offloads"
     assert "note" not in listed["z-image-turbo"]
 
 
@@ -155,7 +180,7 @@ def test_with_no_gpu_detected_nothing_is_hidden_and_the_rating_is_unknown(
 
     assert set(listed) == set(CURATED)
     assert {row["rating"] for row in listed.values()} == {"unknown"}
-    assert listed["ltx-t2v"]["need_gb"] == "41.5"
+    assert listed["ltx-t2v"]["need_gb"] == "23"
     assert all("gpu_gb" not in row for row in listed.values())
 
 

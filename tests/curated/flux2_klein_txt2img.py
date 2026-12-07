@@ -10,5 +10,5 @@ TEMPLATE = Curated(
         ("text_encoders", "qwen_3_4b.safetensors"),
         ("vae", "flux2-vae.safetensors"),
     ),
-    rating_16gb="tight",
+    rating_16gb="ok",
 )

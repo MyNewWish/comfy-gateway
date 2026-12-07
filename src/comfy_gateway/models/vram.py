@@ -1,7 +1,11 @@
 """VRAM rating of a Workflow: ok / tight / insufficient for this machine's largest GPU.
 
-The need is estimated from the Workflow's model sizes (weights plus activations),
-unless its Manifest says `min_vram_gb`. Printed as::
+The need is estimated from the Workflow's largest model (its weights plus
+activations), unless its Manifest says `min_vram_gb`. ComfyUI loads a graph's models
+one at a time (text encoder, then diffusion model, then VAE) and moves the idle ones
+to system RAM, so their sizes do not add up: the download size is not the VRAM
+need. A model larger than the GPU still runs, slower, with ComfyUI streaming its
+weights from system RAM (`tight`). Printed as::
 
     VRAM <workflow> need_gb= [gpu_gb=] rating=ok|tight|insufficient|unknown
 
@@ -21,14 +25,14 @@ from comfy_gateway.values import as_int
 Rating = Literal["ok", "tight", "insufficient", "unknown"]
 """How a Workflow's models fit this machine's largest GPU (`unknown` without a GPU)."""
 VRAM_OVERHEAD = 1.15
-"""Weights plus activations: a GPU with this much more VRAM than the models is `ok`."""
-VRAM_TIGHT = 0.7
-"""Down to this share of the models' size, offloading usually still works: `tight`."""
+"""Weights plus activations: a GPU with this much more VRAM than the largest model is `ok`."""
+VRAM_TIGHT = 0.5
+"""Down to this share of the need, ComfyUI streams the rest of the weights: `tight`."""
 
 
-def manifest_model_bytes(manifest: Manifest) -> int:
-    """The total size of the Manifest's models (those with a known size)."""
-    return sum(as_int(m.get("size")) or 0 for m in manifest.models)
+def manifest_model_sizes(manifest: Manifest) -> list[int]:
+    """The sizes of the Manifest's models (those with a known size)."""
+    return [size for m in manifest.models if (size := as_int(m.get("size")))]
 
 
 @dataclass(frozen=True)
@@ -55,11 +59,12 @@ def min_vram_gb(manifest: Manifest) -> float | None:
     return None
 
 
-def vram_fit(model_bytes: int, override: float | None, gpus: list[Gpu]) -> VramFit | None:
+def vram_fit(model_sizes: list[int], override: float | None, gpus: list[Gpu]) -> VramFit | None:
     """How the models fit this machine's largest GPU; None without a size or an override."""
-    if model_bytes <= 0 and override is None:
+    largest = max(model_sizes, default=0)
+    if largest <= 0 and override is None:
         return None
-    need_gb = override if override is not None else round(model_bytes / GIB * VRAM_OVERHEAD, 1)
+    need_gb = override if override is not None else round(largest / GIB * VRAM_OVERHEAD, 1)
     if not gpus:
         return VramFit(need_gb, None, "unknown")
     have_gb = round(max(g.vram_mib for g in gpus) / 1024, 1)
@@ -74,9 +79,13 @@ def vram_fit(model_bytes: int, override: float | None, gpus: list[Gpu]) -> VramF
 
 
 def rate_vram(
-    workflow_id: str, manifest: Manifest, model_bytes: int, gpus: list[Gpu], reporter: Reporter
+    workflow_id: str,
+    manifest: Manifest,
+    model_sizes: list[int],
+    gpus: list[Gpu],
+    reporter: Reporter,
 ) -> None:
     """Print the `VRAM` line; nothing when neither sizes nor `min_vram_gb` are known."""
-    fit = vram_fit(model_bytes, min_vram_gb(manifest), gpus)
+    fit = vram_fit(model_sizes, min_vram_gb(manifest), gpus)
     if fit is not None:
         reporter.item("VRAM", workflow_id, **fit.fields())

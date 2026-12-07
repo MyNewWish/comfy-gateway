@@ -31,7 +31,7 @@ from comfy_gateway.host import (
     running_install,
     search_places,
 )
-from comfy_gateway.models.vram import manifest_model_bytes, rate_vram
+from comfy_gateway.models.vram import manifest_model_sizes, rate_vram
 from comfy_gateway.output import ExitCode, Reporter, ask, gib
 from comfy_gateway.trust import manifests
 
@@ -122,7 +122,7 @@ def run_doctor(
         rate_vram(
             found.workflow,
             found.manifest,
-            manifest_model_bytes(found.manifest),
+            manifest_model_sizes(found.manifest),
             gpus,
             reporter,
         )

@@ -226,7 +226,7 @@ def test_each_workflow_is_rated_for_the_gpus_vram(
     manifests = {
         "small": {"models": [{"filename": "a.safetensors", "size": 2 * gib}]},
         "medium": {"models": [{"filename": "b.safetensors", "size": 22 * gib}]},
-        "huge": {"models": [{"filename": "c.safetensors", "size": gib}], "min_vram_gb": 48},
+        "huge": {"models": [{"filename": "c.safetensors", "size": gib}], "min_vram_gb": 64},
         "empty": {"models": []},
     }
     for workflow, manifest in manifests.items():
@@ -238,7 +238,7 @@ def test_each_workflow_is_rated_for_the_gpus_vram(
 
     assert code == ExitCode.OK
     assert [line for line in output(capsys) if line.startswith("VRAM ")] == [
-        "VRAM huge need_gb=48 gpu_gb=24 rating=insufficient",
+        "VRAM huge need_gb=64 gpu_gb=24 rating=insufficient",
         "VRAM medium need_gb=25.3 gpu_gb=24 rating=tight",
         "VRAM small need_gb=2.3 gpu_gb=24 rating=ok",
     ]
