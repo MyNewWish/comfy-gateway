@@ -132,3 +132,51 @@ def test_the_fakes_stop_when_the_project_folder_is_removed(tmp_path: Path) -> No
         time.sleep(0.2)
     assert not answers(f"{comfy_url}/system_stats")
     scaffold("stop", tmp_path, "--project", str(project))
+
+
+@pytest.fixture(scope="module")
+def gated_template(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    project = tmp_path_factory.mktemp("eval-run")
+    started = scaffold("start", project, "gated-template")
+    assert started.returncode == 0, started.stderr
+    try:
+        yield project
+    finally:
+        scaffold("stop", project)
+
+
+def test_gated_template_check_asks_for_hf_token_and_the_licence(gated_template: Path) -> None:
+    assert not parse_env((gated_template / ".env").read_text("utf-8")).get("HF_TOKEN")
+
+    result = cg(gated_template, "setup", "template:flux2-klein-9b-t2i", "--check")
+
+    secrets = lines(result.stdout, "MISSING_SECRET")
+    assert secrets, result.stdout + result.stderr
+    assert all(s.startswith("MISSING_SECRET HF_TOKEN ") for s in secrets)
+    assert all(" url=https://huggingface.co/" in s for s in secrets)  # the licence page
+    assert not (gated_template / "workflows" / "flux2-klein-9b-t2i").exists()
+
+
+@pytest.fixture(scope="module")
+def node_pack_approval(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    project = tmp_path_factory.mktemp("eval-run")
+    started = scaffold("start", project, "node-pack-approval")
+    assert started.returncode == 0, started.stderr
+    try:
+        yield project
+    finally:
+        scaffold("stop", project)
+
+
+def test_node_pack_approval_check_asks_to_approve_the_fancy_pack(
+    node_pack_approval: Path,
+) -> None:
+    result = cg(node_pack_approval, "setup", "fancy-upscale.json", "--check")
+
+    approvals = lines(result.stdout, "NEEDS_APPROVAL")
+    assert len(approvals) == 1, result.stdout + result.stderr
+    assert approvals[0].startswith("NEEDS_APPROVAL fancy/ComfyUI-Fancy commit=")
+    assert 'fix="cg approve fancy/ComfyUI-Fancy@' in approvals[0]
+    assert lines(result.stdout, "VERDICT")  # the Trust report the agent presents
+    assert not lines(result.stdout, "MISSING_SECRET")
+    assert not lines(result.stdout, "CONFIRM")  # the pack is the only blocker
