@@ -148,3 +148,13 @@ def test_the_setup_skill_gives_a_next_step_for_each_install_outcome() -> None:
     assert "`STILL_MISSING" in text
     assert recreate.index("`cg models`") < recreate.index("--from-manifest")
     assert "cg models --verify" in recreate
+
+
+def test_the_serve_skill_names_both_transports_and_when_to_pick_each() -> None:
+    text = skill_text("comfy-serve")
+    connect = text[text.index("## 3. Connect clients") :]
+    connect = connect[: connect.find("\n## ", 1)]
+
+    assert "`transport=http`" in connect
+    assert "`transport=stdio`" in connect
+    assert re.search(r"[Pp]ick\s+`?stdio`?", connect)
