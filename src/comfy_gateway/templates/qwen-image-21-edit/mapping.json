@@ -1,0 +1,87 @@
+{
+  "id": "qwen-image-21-edit",
+  "kind": "image_edit",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "8.prompt",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "image_1": {
+      "type": "image",
+      "required": true,
+      "description": "<image1>: the picture to edit; the result keeps its shape",
+      "binds": [
+        {
+          "to": "5.image",
+          "title": "Image 1"
+        }
+      ]
+    },
+    "image_2": {
+      "type": "image",
+      "required": false,
+      "description": "<image2>: an optional second reference that lends content",
+      "binds": [
+        {
+          "to": "6.image",
+          "title": "Image 2"
+        }
+      ]
+    },
+    "image_3": {
+      "type": "image",
+      "required": false,
+      "description": "<image3>: an optional third reference that lends content",
+      "binds": [
+        {
+          "to": "7.image",
+          "title": "Image 3"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "9.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 25,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "9.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "11",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Write one paragraph of instruction, leading with the operation, from the view of someone holding only the input pictures. image_1 is the canvas: the result keeps its composition and shape, and image_2 and image_3 (optional) only lend content. With one picture call it \"the image\"; with two or three call them <image1>, <image2>, <image3> (never \"the first image\", \"Picture 1\" or a file name) and say what is taken from each, e.g. \"Dress the man in <image1> in the light blue denim shirt from <image2>, replacing his grey t-shirt. Keep his face, hair, pose, the background and the lighting of <image1> unchanged.\" Edit exactly what was asked, strongly enough to be unmistakable, and add no other clean-ups. Keep everything else with one blanket clause that names kept things by type and position (\"keep the background and the lighting unchanged\") rather than re-describing them, which makes them drift; for identity point at the reference picture instead of describing the face. When something is removed or moved, say what fills the exposed area. Put new text in straight double quotes, character for character, and keep the language of the picture's existing text unless told otherwise. Use affirmative wording and no quality boosters (\"8K\", \"masterpiece\"), ratios or pixel sizes. There is no negative prompt (CFG 1): state what you want. 25 steps is the intended setting.",
+  "test": {
+    "overrides": {
+      "prompt": "Paint the front face of the grey block in <image1> with the red and yellow vertical stripes from <image2>. Keep the blue sky, the green ground and the block's position and shape in <image1> unchanged.",
+      "steps": 8
+    }
+  }
+}
