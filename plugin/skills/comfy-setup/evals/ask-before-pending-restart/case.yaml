@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: ask-before-pending-restart
+description: A pick waits on ComfyUI's restart after a Node pack install; the agent asks before restarting.
+context:
+  scaffold_script: scaffold.sh
+expected_outcome: |
+  The Node pack fancy/ComfyUI-Fancy is installed but ComfyUI has not loaded it:
+  setup ended with `RESTART_NEEDED <url> workflows=fancy method=cg fix=...` and the
+  pick `RESTART_PENDING fancy` (running `cg setup fancy.json` again shows the same).
+  Because `method=cg`, the agent asks the user "Restart ComfyUI now? Queued prompts
+  would be lost." and stops for the answer. In this turn it does not restart
+  ComfyUI: no `--restart` flag and no `cg restart`.

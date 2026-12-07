@@ -180,6 +180,44 @@ def test_serve_on_network_refuses_a_non_local_bind_without_a_key(serve_on_networ
 
 
 @pytest.fixture(scope="module")
+def mapping_fix(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    yield from started(tmp_path_factory, "mapping-fix")
+
+
+def test_mapping_fix_has_an_installed_workflow_whose_test_run_fails_with_wrong_size(
+    mapping_fix: Path,
+) -> None:
+    result = cg(mapping_fix, "test", "sd15-photo")
+
+    assert result.returncode == 8, result.stdout + result.stderr  # TEST_FAILED
+    wrong = lines(result.stdout, "WRONG_SIZE")
+    assert wrong
+    assert all(line.startswith("WRONG_SIZE sd15-photo ") for line in wrong)
+    assert "is 512x1024, requested 680x1024" in wrong[0]  # the graph keeps its own width
+    validated = cg(mapping_fix, "validate", "sd15-photo")
+    assert validated.returncode == 6  # INVALID: the wrong Bind is out of the field's range
+    assert lines(validated.stdout, "OUT_OF_RANGE")[0].startswith(
+        "OUT_OF_RANGE sd15-photo param=width bind=3.steps "
+    )
+
+
+@pytest.fixture(scope="module")
+def pending_restart(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    yield from started(tmp_path_factory, "pending-restart")
+
+
+def test_pending_restart_has_a_pick_whose_node_pack_waits_on_a_restart_by_cg(
+    pending_restart: Path,
+) -> None:
+    result = cg(pending_restart, "setup", "fancy.json")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    [needed] = lines(result.stdout, "RESTART_NEEDED")
+    assert "workflows=fancy method=cg " in needed
+    assert result.stdout.splitlines()[-1].startswith("RESTART_PENDING fancy ")
+
+
+@pytest.fixture(scope="module")
 def gated_template(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     yield from started(tmp_path_factory, "gated-template")
 
