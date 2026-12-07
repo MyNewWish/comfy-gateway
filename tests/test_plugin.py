@@ -135,3 +135,16 @@ def test_the_serve_skill_gets_client_snippets_from_the_cli() -> None:
 
     assert any(argv[:1] == ["serve"] and "--print-config" in argv for argv in commands)
     assert any(argv[:2] == ["mcp", "--stdio"] for argv in commands)
+
+
+def test_the_setup_skill_gives_a_next_step_for_each_install_outcome() -> None:
+    text = skill_text("comfy-setup")
+    commands = cg_commands(text)
+    summary = text[text.index("`FAILED <id>") :].split("\n", 1)[0]
+    recreate = text[text.index("## Recreate on another machine") :]
+
+    assert any(argv[0] == "test" and "--timeout" in argv for argv in commands)
+    assert re.search(r"exit 9\b", summary) and re.search(r"exit 4\b", summary)
+    assert "`STILL_MISSING" in text
+    assert recreate.index("`cg models`") < recreate.index("--from-manifest")
+    assert "cg models --verify" in recreate
