@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "comfy-gateway",
-      "source": "./plugin",
+      "source": "./",
       "description": "comfy-setup and comfy-serve skills that drive the comfy-gateway `cg` CLI."
     }
   ]

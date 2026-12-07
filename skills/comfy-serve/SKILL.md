@@ -1,11 +1,11 @@
 ---
 name: comfy-serve
-description: Serve comfy-gateway Workflows to clients with its `cg` CLI. Use to start, check or restart the OpenAI-compatible API and MCP server; connect Claude Code, Claude Desktop, Cursor or an OpenAI SDK script (configuration snippets, MCP over HTTP or stdio); expose the server on the network or behind an API key; give each Workflow its own MCP tool; or free disk space with `cg gc`.
+description: Serve comfy-gateway Workflows to clients with its `cg` CLI. Use to start, check or restart the OpenAI-compatible API and MCP server; connect Claude Code, Codex, Cursor, Claude Desktop or an OpenAI SDK script (configuration snippets, MCP over HTTP or stdio); expose the server on the network or behind an API key; give each Workflow its own MCP tool; or free disk space with `cg gc`.
 ---
 
 # comfy-serve
 
-You drive serving through `cg` commands only. Each command prints one item per line, `CODE subject key=value ...`, and ends with an exit code. Branch on the exit code first, then read the items it names. `.env` stays unread (it holds secrets; the Project folder's Claude settings deny it): settings and keys reach it through the user's own editor.
+You drive serving through `cg` commands only. Each command prints one item per line, `CODE subject key=value ...`, and ends with an exit code. Branch on the exit code first, then read the items it names. `.env` stays unread: never read, print or search it, because it holds secrets. Settings and keys reach it through the user's own editor. Some agent CLIs also block reading it; that is extra protection, and the rule holds without it.
 
 Run every `cg` command from the Project folder, prefixed with `uv run`. No Project folder or no Workflow yet: use the comfy-setup skill first.
 
@@ -44,16 +44,17 @@ Confirm it is up by asking `GET <url>/v1/models` (for example `curl http://127.0
 | client | fields | what the user does |
 | --- | --- | --- |
 | `claude-code` | `command=` | Runs the `claude mcp add` command. |
+| `codex` | stdio `command=`; http `file=` `toml=` | Runs the `codex mcp add` command, or adds the `toml=` table to `~/.codex/config.toml`. |
 | `cursor` | `file=` `json=` | Merges `json=` into `.cursor/mcp.json`. |
 | `claude-desktop` | `file=` `json=` | Merges `json=` into `claude_desktop_config.json`. |
 | `openai-sdk` | `base_url=` `python=` | Uses `python=` as the client constructor. |
 
-Show the snippet for the user's client. `claude mcp add` and config file edits change the client's persistent configuration: run or write them only after the user says yes.
+Show the snippet for the user's client. `claude mcp add`, `codex mcp add` and config file edits change the client's persistent configuration: run or write them only after the user says yes.
 
 - `transport=http` needs `cg serve` running. With `auth=on`, the snippet refers to the key as the environment variable `GATEWAY_API_KEY`; the user sets it in the client's environment from their `.env` (relay `note=`). The key itself stays out of chat.
 - `transport=stdio` makes the client start `cg mcp --stdio` itself; nothing else needs to run. Result URLs in stdio replies work only while `cg serve` runs too; result paths always work.
 
-`claude-code` and `cursor` get both snippets: pick `stdio` unless the user will keep `cg serve` running anyway or the client runs on another machine (then `http`, with the server's reachable address as `--host`). `claude-desktop` and `openai-sdk` get one snippet each.
+`claude-code`, `codex` and `cursor` get both snippets: pick `stdio` unless the user will keep `cg serve` running anyway or the client runs on another machine (then `http`, with the server's reachable address as `--host`). `claude-desktop` and `openai-sdk` get one snippet each.
 
 Claude Desktop: `claude_desktop_config.json` lives in %APPDATA%\Claude\ on Windows and ~/Library/Application Support/Claude/ on macOS; the user restarts Claude Desktop after editing it. The snippet's `command` is `uv`, and a client started from the desktop often lacks the shell's PATH, so the server fails to start. The fix: the absolute path to `uv` as `command` (the output of `where uv` on Windows, `which uv` on macOS).
 

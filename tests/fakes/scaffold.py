@@ -1,6 +1,6 @@
 """The eval scaffold: the repo's fakes, outside pytest, behind a Project folder.
 
-A behavioural eval (`plugin/skills/<skill>/evals/<case>/`) runs a real agent that
+A behavioural eval (`skills/<skill>/evals/<case>/`) runs a real agent that
 types `uv run cg ...` in its working folder. The case's scaffold script passes the
 case's name to `tests/fakes/scaffold.sh`, which makes that folder a Project whose
 `.env` points at the fakes, then sets up the scenario of that name::

@@ -1,8 +1,10 @@
-"""The Claude Code plugin: manifests, and skills that use only real `cg` commands.
+"""The repo as a published skill package: manifests, and skills that use only real `cg` commands.
 
-The skills are thin drivers of the CLI, so every `cg` command line they mention
-must parse with the real CLI, every output code they branch on must be one the
-code prints, and every exit code must be a documented `ExitCode`.
+Every installer (Claude Code, Codex and Copilot through `.claude-plugin/`, skills.sh
+and Gemini through `skills/`) reads the same files. The skills are thin drivers of
+the CLI, so every `cg` command line they mention must parse with the real CLI,
+every output code they branch on must be one the code prints, and every exit code
+must be a documented `ExitCode`.
 """
 
 from __future__ import annotations
@@ -10,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -19,17 +22,34 @@ import comfy_gateway
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
 
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib  # pyright: ignore[reportMissingImports]
+
 REPO = Path(__file__).resolve().parents[1]
-PLUGIN = REPO / "plugin"
+MANIFESTS = REPO / ".claude-plugin"
+SKILLS_DIR = REPO / "skills"
 SKILLS = ("comfy-setup", "comfy-serve")
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+HARNESS_SPECIFIC = re.compile(
+    r"AskUserQuestion|TodoWrite|\bSkill tool\b|/plugin\b|\.claude/|CLAUDE\.md|\bplugin\b"
+    r"|slash command",
+    flags=re.I,
+)
+"""Concepts that hold in one agent CLI only; the skills run in any of them."""
+MCP_CLIENT_NAMES = re.compile(
+    r"claude-code|claude-desktop|claude_desktop_config\.json|claude mcp add"
+    r"|Claude (?:Code|Desktop)|[\\/]Claude[\\/]"
+)
+"""Clients `cg serve --print-config` prints snippets for, which comfy-serve names."""
 SOURCE_TEXT = "\n".join(
     p.read_text(encoding="utf-8") for p in Path(comfy_gateway.__file__).parent.rglob("*.py")
 )
 
 
 def skill_text(name: str) -> str:
-    return (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    return (SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
 
 
 def code_spans(text: str) -> list[str]:
@@ -62,17 +82,37 @@ def load(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_the_marketplace_lists_the_plugin_folder() -> None:
-    marketplace = load(REPO / ".claude-plugin" / "marketplace.json")
-    plugin = load(PLUGIN / ".claude-plugin" / "plugin.json")
+def test_the_marketplace_lists_the_plugin_at_the_repo_root() -> None:
+    marketplace = load(MANIFESTS / "marketplace.json")
+    plugin = load(MANIFESTS / "plugin.json")
 
     assert KEBAB.match(marketplace["name"])
     assert marketplace["owner"]["name"]
     [entry] = marketplace["plugins"]
-    assert entry["source"] == "./plugin"
+    assert entry["source"] == "./"
     assert entry["name"] == plugin["name"]
     assert KEBAB.match(plugin["name"])
     assert not plugin["name"].startswith(("claude-", "anthropic-"))
+
+
+def test_the_plugin_lists_exactly_the_skill_folders() -> None:
+    plugin = load(MANIFESTS / "plugin.json")
+    folders = {path.parent.name for path in SKILLS_DIR.glob("*/SKILL.md")}
+
+    assert folders == set(SKILLS)
+    assert all(path.startswith("./") for path in plugin["skills"])
+    assert sorted(plugin["skills"]) == sorted(f"./skills/{name}" for name in folders)
+
+
+def test_the_plugin_version_is_the_package_version() -> None:
+    plugin = load(MANIFESTS / "plugin.json")
+    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert plugin["version"] == pyproject["project"]["version"]
+
+
+def test_the_skills_folder_holds_no_symlinks() -> None:
+    assert not [path for path in SKILLS_DIR.rglob("*") if path.is_symlink()]
 
 
 @pytest.mark.parametrize("name", SKILLS)
@@ -158,3 +198,22 @@ def test_the_serve_skill_names_both_transports_and_when_to_pick_each() -> None:
     assert "`transport=http`" in connect
     assert "`transport=stdio`" in connect
     assert re.search(r"[Pp]ick\s+`?stdio`?", connect)
+
+
+@pytest.mark.parametrize("name", SKILLS)
+def test_no_skill_relies_on_one_agent_cli(name: str) -> None:
+    text = skill_text(name)
+
+    assert not HARNESS_SPECIFIC.findall(text)
+    assert not re.findall(r".{0,30}claude.{0,30}", MCP_CLIENT_NAMES.sub("", text), flags=re.I)
+
+
+def test_the_serve_skill_offers_every_client_print_config_prints() -> None:
+    printed = set(re.findall(r'"CONFIG",\s*"([a-z-]+)"', SOURCE_TEXT))
+    table = {
+        row.split("|")[1].strip().strip("`")
+        for row in re.findall(r"^\|.*", skill_text("comfy-serve"), flags=re.M)
+    }
+
+    assert {"claude-code", "codex", "cursor", "claude-desktop", "openai-sdk"} <= printed
+    assert printed <= table

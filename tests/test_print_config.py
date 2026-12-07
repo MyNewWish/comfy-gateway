@@ -1,15 +1,21 @@
-"""`cg serve --print-config`: client configuration snippets for Claude, Cursor and OpenAI SDK."""
+"""`cg serve --print-config`: client configuration snippets for MCP clients and the OpenAI SDK."""
 
 from __future__ import annotations
 
 import json
 import shlex
+import sys
 from pathlib import Path
 
 import pytest
 
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib  # pyright: ignore[reportMissingImports]
 
 
 def snippets(project: Path, capsys: pytest.CaptureFixture[str], *args: str) -> list[dict[str, str]]:
@@ -72,6 +78,37 @@ def test_prints_http_and_stdio_snippets_without_comfyui(
     assert 'base_url="http://127.0.0.1:8100/v1"' in openai["python"]
 
 
+def test_codex_gets_a_mcp_add_command_and_a_config_toml_table(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = tmp_path / "p"
+    project.mkdir()
+    (project / ".env").write_text("CG_DATA_DIR=data\n")
+
+    items = snippets(project, capsys)
+
+    codex_stdio = shlex.split(find(items, "codex", "stdio")["command"])
+    assert codex_stdio == [
+        "codex",
+        "mcp",
+        "add",
+        "comfy-gateway",
+        "--",
+        "uv",
+        "run",
+        "--directory",
+        project.resolve().as_posix(),
+        "cg",
+        "mcp",
+        "--stdio",
+    ]
+    codex_http = find(items, "codex", "http")
+    assert codex_http["file"] == "~/.codex/config.toml"
+    assert tomllib.loads(codex_http["toml"]) == {
+        "mcp_servers": {"comfy-gateway": {"url": "http://127.0.0.1:8100/mcp"}}
+    }
+
+
 def test_uses_the_configured_and_given_address(
     project_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -106,6 +143,8 @@ def test_with_a_key_snippets_send_it_by_reference_and_never_print_it(
         "Authorization": "Bearer ${env:GATEWAY_API_KEY}"
     }
     assert 'os.environ["GATEWAY_API_KEY"]' in find(items, "openai-sdk", "http")["python"]
+    codex = tomllib.loads(find(items, "codex", "http")["toml"])
+    assert codex["mcp_servers"]["comfy-gateway"]["bearer_token_env_var"] == "GATEWAY_API_KEY"
     assert all(item["auth"] == "on" for item in items if item["transport"] == "http")
 
 

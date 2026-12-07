@@ -1,7 +1,7 @@
 """`cg version` and `cg update`: keep a Project's pinned gateway in step with the skills.
 
 A Project folder pins comfy-gateway to the commit that ran `cg init`, while the
-comfy-setup and comfy-serve skills come from the installed plugin and move on
+comfy-setup and comfy-serve skills come from the installed agent skills and move on
 with every release. `cg version` reports `skill_api`, which the skills compare
 with the number they need; `cg update`, run from the latest code through `uvx`,
 moves the Project's pin to that code.

@@ -230,7 +230,7 @@ def _build_parser() -> argparse.ArgumentParser:
     serve.add_argument(
         "--print-config",
         action="store_true",
-        help="print MCP and OpenAI client configuration snippets (Claude Code, Cursor, "
+        help="print MCP and OpenAI client configuration snippets (Claude Code, Codex, Cursor, "
         "Claude Desktop, OpenAI SDK) for this address and exit without serving",
     )
 

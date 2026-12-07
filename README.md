@@ -4,16 +4,86 @@
 
 Set up local ComfyUI workflows and serve them as an OpenAI-compatible API and MCP server. See the spec in [issue #1](https://github.com/MyNewWish/comfy-gateway/issues/1), the [glossary](GLOSSARY.md) and the [decision records](docs/adr/).
 
-## Claude Code plugin
+## Agent skills
 
-This repo is also a Claude Code plugin marketplace. The `comfy-gateway` plugin (in `plugin/`) has two skills that drive the `cg` CLI: `comfy-setup` (init, doctor, setup, Approvals, restart, Test runs, Mapping edits) and `comfy-serve` (serve, stdio MCP, client configuration).
+Two agent skills drive the `cg` CLI and work in any coding agent that can run shell commands: `comfy-setup` (init, doctor, setup, Approvals, restart, Test runs, Mapping edits) and `comfy-serve` (serve, stdio MCP, client configuration). They live in [`skills/`](skills/), one folder per skill in the Agent Skills layout, and the root [`.claude-plugin/`](.claude-plugin/) manifest lists them for the agents that install plugins.
+
+Pick one route per agent: installing through two routes gives you each skill twice. Plugin routes update themselves; the Gemini CLI and skills.sh routes need a re-run.
+
+<details>
+<summary><strong>Claude Code</strong></summary>
 
 ```
 /plugin marketplace add MyNewWish/comfy-gateway
 /plugin install comfy-gateway@comfy-gateway
 ```
 
-`cg serve --print-config` prints the client configuration snippets (Claude Code, Cursor, Claude Desktop, OpenAI SDK) without starting anything.
+Or from a shell: `claude plugin marketplace add MyNewWish/comfy-gateway`, then `claude plugin install comfy-gateway@comfy-gateway`. Updates with the marketplace.
+
+</details>
+
+<details>
+<summary><strong>Codex</strong></summary>
+
+```
+codex plugin marketplace add MyNewWish/comfy-gateway
+codex plugin add comfy-gateway@comfy-gateway
+```
+
+Updates itself at startup.
+
+</details>
+
+<details>
+<summary><strong>GitHub Copilot</strong> (CLI and VS Code)</summary>
+
+```
+copilot plugin marketplace add MyNewWish/comfy-gateway
+copilot plugin install comfy-gateway@comfy-gateway
+```
+
+To update automatically, add the marketplace once to `~/.copilot/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "comfy-gateway": {
+      "source": { "source": "github", "repo": "MyNewWish/comfy-gateway" },
+      "autoUpdate": true
+    }
+  }
+}
+```
+
+VS Code: run **Chat: Install Plugin From Source** and enter `https://github.com/MyNewWish/comfy-gateway`.
+
+</details>
+
+<details>
+<summary><strong>Gemini CLI</strong> (manual updates)</summary>
+
+```
+gemini skills install https://github.com/MyNewWish/comfy-gateway.git --path skills
+```
+
+Re-run the command to update.
+
+</details>
+
+<details>
+<summary><strong>Any other agent, or editable files</strong> (manual updates)</summary>
+
+```
+npx skills@latest add MyNewWish/comfy-gateway -a <agent>  # pi, cursor, opencode, windsurf, amp, ...; omit -a to choose
+```
+
+[skills.sh](https://skills.sh) copies editable skill files into your project. Run `npx skills@latest update` to update.
+
+</details>
+
+The skills never read `.env`, which holds your secrets; you add keys and settings to it in your own editor. `cg init` also writes Claude Code deny rules for `.env` into the Project folder's `.claude/settings.json`; other agents rely on the skills' rule.
+
+`cg serve --print-config` prints the client configuration snippets (Claude Code, Codex, Cursor, Claude Desktop, OpenAI SDK) without starting anything.
 
 ## Setting up Workflows
 
@@ -63,10 +133,10 @@ Every `cg` command prints one line per item: an upper-case code, a subject and o
 
 ### Skill test cases (behavioural evals)
 
-Each skill has test cases under `plugin/skills/<skill>/evals/<case>/` in the layout `claude plugin eval` reads: `prompt.md` (run settings, then the user's prompt), `case.yaml` (expected outcome, scaffold script) and `graders/` (one checked behaviour per file). A case's `scaffold.sh` runs `tests/fakes/scaffold.sh <case>`, which turns the run's folder into a Project folder whose `.env` points at the fakes above, started outside pytest by `tests/fakes/scaffold.py start <case>` (each case's scenario has the case's name); they stop when the run's folder is deleted. Nothing reaches your real ComfyUI or the internet. Run them from a skill folder (needs this checkout's `.venv`, so `uv sync` first):
+Each skill has test cases under `skills/<skill>/evals/<case>/` in the layout `claude plugin eval` reads: `prompt.md` (run settings, then the user's prompt), `case.yaml` (expected outcome, scaffold script) and `graders/` (one checked behaviour per file). A case's `scaffold.sh` runs `tests/fakes/scaffold.sh <case>`, which turns the run's folder into a Project folder whose `.env` points at the fakes above, started outside pytest by `tests/fakes/scaffold.py start <case>` (each case's scenario has the case's name); they stop when the run's folder is deleted. Nothing reaches your real ComfyUI or the internet. Run them from a skill folder (needs this checkout's `.venv`, so `uv sync` first):
 
 ```sh
-cd plugin/skills/comfy-setup
+cd skills/comfy-setup
 claude plugin eval . --allow-tools Bash --scaffold --runs 1    # add --case <name> for one case
 ```
 

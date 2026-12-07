@@ -1,6 +1,6 @@
 """The eval scaffold: the fakes booted outside pytest, behind a Project folder.
 
-Behavioural evals (`plugin/skills/*/evals/`) run a real agent that types `uv run cg ...`
+Behavioural evals (`skills/*/evals/`) run a real agent that types `uv run cg ...`
 in a Project folder; `tests/fakes/scaffold.py` sets that folder up. These tests run
 the scaffold the way an eval case's scaffold script does, as its own process.
 """
@@ -22,7 +22,8 @@ from comfy_gateway.config import COMFY_PORTS, parse_env
 from fakes.scaffold import SCENARIOS, SETTING_PREFIXES, state_dir
 
 SCAFFOLD = Path(__file__).parent / "fakes" / "scaffold.py"
-SKILLS = Path(__file__).parent.parent / "plugin" / "skills"
+REPO = Path(__file__).resolve().parent.parent
+SKILLS = REPO / "skills"
 CASES = sorted(path.parent for path in SKILLS.glob("*/evals/*/case.yaml"))
 CASE_KEYS = {"schema_version", "name", "context", "expected_outcome"}
 """The top-level keys of a test case's `case.yaml` that `claude plugin eval` reads."""
@@ -112,6 +113,8 @@ def test_each_case_scaffolds_the_scenario_named_after_it(case: Path) -> None:
     assert b"\r" not in script  # bash on the eval runner reads LF only
     command = shlex.split(script.decode("utf-8").strip().splitlines()[-1])
     assert command[-2].endswith("/tests/fakes/scaffold.sh")
+    relative = command[-2].split(")/", 1)[1]  # after "$(dirname "$0")/
+    assert (case / relative).resolve() == REPO / "tests" / "fakes" / "scaffold.sh"
     assert command[-1] == case.name
     assert case.name in SCENARIOS
 

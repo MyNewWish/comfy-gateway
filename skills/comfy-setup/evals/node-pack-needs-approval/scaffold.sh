@@ -3,4 +3,4 @@
 # real ComfyUI or the internet), with the user's fancy-upscale.json needing the unapproved
 # Node pack fancy/ComfyUI-Fancy.
 set -eu
-exec bash "$(dirname "$0")/../../../../../tests/fakes/scaffold.sh" node-pack-needs-approval
+exec bash "$(dirname "$0")/../../../../tests/fakes/scaffold.sh" node-pack-needs-approval

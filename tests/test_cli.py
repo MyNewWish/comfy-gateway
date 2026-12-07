@@ -8,4 +8,4 @@ def test_version_flag_prints_package_version(capsys: pytest.CaptureFixture[str])
         main(["--version"])
 
     assert exit_info.value.code == 0
-    assert capsys.readouterr().out.strip() == "cg 0.1.0"
+    assert capsys.readouterr().out.strip() == "cg 0.1.3"
