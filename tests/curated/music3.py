@@ -11,4 +11,5 @@ TEMPLATE = Curated(
         ("vae", "minimax_music3_dav.safetensors"),
     ),
     rating_16gb="ok",
+    rating_8gb="tight",
 )

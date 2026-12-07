@@ -11,4 +11,5 @@ TEMPLATE = Curated(
         ("vae", "ae.safetensors"),
     ),
     rating_16gb="ok",
+    rating_8gb="ok",
 )

@@ -11,4 +11,5 @@ TEMPLATE = Curated(
         ("vae", "minimax_h3_image_vae_fp16.safetensors"),
     ),
     rating_16gb="tight",
+    rating_8gb="insufficient",
 )

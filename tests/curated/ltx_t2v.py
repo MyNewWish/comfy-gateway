@@ -12,4 +12,5 @@ TEMPLATE = Curated(
         ("vae", "ltx-2.5-audio-vae-bf16.safetensors"),
     ),
     rating_16gb="tight",
+    rating_8gb="insufficient",
 )

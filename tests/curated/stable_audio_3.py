@@ -10,4 +10,5 @@ TEMPLATE = Curated(
         ("text_encoders", "t5gemma_b_b_ul2.safetensors"),
     ),
     rating_16gb="ok",
+    rating_8gb="tight",
 )

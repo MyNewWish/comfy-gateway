@@ -11,4 +11,5 @@ TEMPLATE = Curated(
         ("vae", "flux2-vae_small.safetensors"),
     ),
     rating_16gb="ok",
+    rating_8gb="ok",
 )

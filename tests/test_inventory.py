@@ -120,18 +120,22 @@ def test_a_gated_template_requires_a_hugging_face_token_and_its_licence(
     assert "licence" not in listed["wan-i2v"]
 
 
-def test_each_template_is_rated_by_its_largest_model_on_a_16gb_gpu(
-    project: Path, fake_nvidia_smi: FakeNvidiaSmi, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("gib", [16, 8])
+def test_each_template_is_rated_for_the_gpu_and_hidden_when_insufficient_unless_all(
+    gib: int, project: Path, fake_nvidia_smi: FakeNvidiaSmi, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_nvidia_smi.set_gpus(small_gpu(16))
+    fake_nvidia_smi.set_gpus(small_gpu(gib))
 
     shown = inventory(capsys)
     everything = inventory(capsys, "--all")
 
-    expected = {name: curated.rating_16gb for name, curated in CURATED.items()}
+    expected = {
+        name: curated.rating_16gb if gib == 16 else curated.rating_8gb
+        for name, curated in CURATED.items()
+    }
     assert {name: row["rating"] for name, row in everything.items()} == expected
     assert set(shown) == {name for name, rating in expected.items() if rating != "insufficient"}
-    assert everything["qwen-image-edit"]["gpu_gb"] == "16"
+    assert everything["qwen-image-edit"]["gpu_gb"] == str(gib)
 
 
 def test_models_loaded_one_at_a_time_need_only_the_largest_one_in_vram(
@@ -144,19 +148,6 @@ def test_models_loaded_one_at_a_time_need_only_the_largest_one_in_vram(
     assert int(ltx["size"]) / 1024**3 > 35
     assert float(ltx["need_gb"]) < 24
     assert ltx["rating"] == "tight"
-
-
-def test_a_small_gpu_hides_templates_rated_insufficient_unless_all(
-    project: Path, fake_nvidia_smi: FakeNvidiaSmi, capsys: pytest.CaptureFixture[str]
-) -> None:
-    fake_nvidia_smi.set_gpus(small_gpu(8))
-
-    shown = inventory(capsys)
-    everything = inventory(capsys, "--all")
-
-    assert everything["ltx-t2v"]["rating"] == "insufficient"
-    assert "ltx-t2v" not in shown
-    assert shown["z-image-turbo"]["rating"] == "ok"
 
 
 def test_tight_templates_are_shown_and_marked_slower_offloading(

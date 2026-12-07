@@ -7,4 +7,5 @@ TEMPLATE = Curated(
     label="fast",
     models=(("checkpoints", "ace_step_1.5_turbo_aio.safetensors"),),
     rating_16gb="ok",
+    rating_8gb="tight",
 )

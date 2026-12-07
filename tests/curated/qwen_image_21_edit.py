@@ -11,4 +11,5 @@ TEMPLATE = Curated(
         ("vae", "qwen_image_2.1_vae_bf16.safetensors"),
     ),
     rating_16gb="ok",
+    rating_8gb="tight",
 )
