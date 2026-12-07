@@ -90,7 +90,8 @@ def _read_toml(path: Path) -> dict[str, Any]:
         return tomllib.loads(text)
     import tomli  # pyright: ignore[reportMissingImports]
 
-    return cast("dict[str, Any]", tomli.loads(text))  # pyright: ignore[reportUnknownMemberType]
+    loaded: object = tomli.loads(text)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    return cast("dict[str, Any]", loaded)
 
 
 def _same(a: str, b: str) -> bool:
