@@ -3,6 +3,7 @@
 import io
 import json
 import shutil
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -417,7 +418,7 @@ def test_setup_does_not_restart_a_comfyui_with_queued_prompts_unless_forced(
     monkeypatch.setattr("sys.stdin", Typed("y\n", tty=True))
     fake_comfy.configure(paused=True)
     graph = json.loads((FIXTURES / "txt2img.json").read_text())
-    ComfyClient(fake_comfy.url).submit(graph, client_id="someone-else", prompt_id="theirs")
+    ComfyClient(fake_comfy.url).submit(graph, client_id="someone-else", prompt_id=str(uuid.uuid4()))
     source = fancy_source(tmp_path)
 
     code = main(["setup", str(source), "--restart"])
