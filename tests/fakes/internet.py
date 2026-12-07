@@ -37,6 +37,10 @@ class HfFile:
     """Serve different bytes than the recorded SHA-256 (a tampered file)."""
     cut_after: int | None = None
     """Drop the connection after this many bytes, once (a broken download)."""
+    ranges: bool = True
+    """The CDN answers Range requests with 206; False ignores them (always 200)."""
+    fail_from: int | None = None
+    """The CDN answers 503 to every ranged request starting at or after this byte."""
 
     @property
     def sha256(self) -> str:
@@ -294,11 +298,13 @@ def build_app(net: FakeInternet) -> web.Application:
             content = bytes(b ^ 0xFF for b in content)
         start, end = 0, len(content) - 1
         status = 200
-        range_header = request.headers.get("Range")
+        range_header = request.headers.get("Range") if file.ranges else None
         if range_header and range_header.startswith("bytes="):
             first, _, last = range_header[6:].partition("-")
             start = int(first or 0)
-            end = int(last) if last else end
+            end = min(int(last), end) if last else end
+            if file.fail_from is not None and start >= file.fail_from:
+                return web.Response(status=503)
             if start >= len(content):
                 return web.Response(
                     status=416, headers={"Content-Range": f"bytes */{len(content)}"}

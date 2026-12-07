@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import json
 import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import TextIO
@@ -37,6 +39,34 @@ def ask(question: str, stdin: TextIO | None = None) -> bool:
         return False
     print(f"{question} [y/N] ", end="", file=sys.stderr, flush=True)
     return stream.readline().strip().lower() in ("y", "yes")
+
+
+def progress_meter(
+    name: str, stream: TextIO | None = None
+) -> Callable[[int, int | None], None] | None:
+    """A download's progress (bytes, speed) on stderr, redrawn twice a second; None off a terminal.
+
+    It never writes to stdout, whose lines are the output contract.
+    """
+    out = stream or sys.stderr
+    if not out.isatty():
+        return None
+    started = time.monotonic()
+    shown = [0.0]
+
+    def show(done: int, total: int | None) -> None:
+        now = time.monotonic()
+        finished = total is not None and done >= total
+        if now - shown[0] < 0.5 and not finished:
+            return
+        shown[0] = now
+        speed = done / max(now - started, 1e-6) / 1024**2
+        of = f"/{gib(total, 2)}" if total else ""
+        end = "\n" if finished else ""
+        line = f"{name} {gib(done, 2)}{of} GiB {speed:.1f} MiB/s "
+        print("\r" + line, end=end, file=out, flush=True)
+
+    return show
 
 
 class ExitCode(IntEnum):
