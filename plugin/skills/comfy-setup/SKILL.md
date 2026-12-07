@@ -28,7 +28,7 @@ The inventory (step 2) works with ComfyUI down; the check (step 4) needs it up.
    Templates too big for this GPU are hidden; when the user asks what a bigger card unlocks, add `--all`.
 3. **Picks and Test level, in one question.** Ask which rows to set up (one or several; each row's `source=`, or the user's own file or URL) and the Test level: `skip` (install now, test later), `quick` (video 1 s, image about 1K, audio 5 s), `standard` (the Task's reference job; fills `time=`) or `full` (standard plus a large run). Left out, Predefined Templates run `standard` and others `quick`. One level applies to every pick.
 4. **Check.** `cg setup <source>... --check`. Nothing is downloaded, installed or written. It prints every blocker of every pick, a `DISK total need= free=` line for several picks, then one `BLOCKED <id> blockers=` or `CLEAR <id>` per pick; exit 0 means all clear. Present every blocker in one message, grouped by pick, using **Blockers** below, and collect every answer in one reply. A pick whose blockers the user won't fix is dropped from the list; the others go on. After `.env` or model fixes, run the check once more.
-5. **Install.** `cg setup <source>... --test quick`, with the user's level, plus `--yes` when they agreed to the downloads and each `--model <file>=<url>` they chose. Picks install in order; a failure does not stop the rest. A pick still blocked ends as `DROPPED`. A pick dropped only for `NEEDS_APPROVAL` has its Manifest written now: run `cg approve` for each target the user said yes to (see **Approval**), then this step's command again for those picks.
+5. **Install.** `cg setup <source>... --test quick`, with the user's level, plus `--yes` when they agreed to the downloads and each `--model <file>=<url>` they chose. Downloads use the built-in parallel downloader; see **Downloads** for when to add `--downloader hf`. Picks install in order; a failure does not stop the rest. A pick still blocked ends as `DROPPED`. A pick dropped only for `NEEDS_APPROVAL` has its Manifest written now: run `cg approve` for each target the user said yes to (see **Approval**), then this step's command again for those picks.
 6. **Restart.** When Node packs were installed, follow **Restart**: ask before any restart.
 7. **Summary.** Relay the last line of each pick. Exit 0 means each one is `READY`, `INSTALLED_UNTESTED` or `RESTART_PENDING`; otherwise the exit code is the first failure's.
    - `READY <id> dir=`: tested and served.
@@ -43,14 +43,35 @@ The inventory (step 2) works with ComfyUI down; the check (step 4) needs it up.
 | blocker | what the user decides |
 | --- | --- |
 | `MISSING_SECRET HF_TOKEN url=` | Accept the licence at `url=` and add `HF_TOKEN=<token>` to `.env` in their editor. `MISSING_SECRET CIVITAI_TOKEN`: add `CIVITAI_TOKEN=<token>` (their Civitai API key). Tokens stay out of chat. |
-| `MISSING_DEPENDENCY huggingface_hub install=` | The Hugging Face downloader was chosen (`--downloader hf` or `CG_DOWNLOADER=hf`) but is not installed. Offer the `install=` command, or setup with `--downloader builtin`. |
+| `MISSING_DEPENDENCY huggingface_hub install=` | The Hugging Face downloader was chosen (`--downloader hf` or `CG_DOWNLOADER=hf`) but is not installed. Ask before running the `install=` command; on no, set up with `--downloader builtin`. |
 | `NEEDS_APPROVAL` | Yes or no per target, from its Trust report: **Approval**. |
 | `CONFIRM`, `PLAN`, `MISSING_MODEL`, `VRAM` | Show each model with its size, the total `bytes=`, `free=` and the `VRAM` rating. A yes to the downloads means `--yes` at step 5 (downloads only). |
 | `NO_SPACE`, `DISK total` | All picks' downloads against free disk (a shared model counts once). Free disk or drop a pick. |
 | `CHOOSE <file>` with `CANDIDATE` lines | Show each candidate's `repo`, `size`, `sha256`; the pick becomes `--model <file>=<url>` with its `url=`. |
 | `UNRESOLVED <file>` | A download URL from the user, passed as `--model <file>=<url>`. |
 | `UNKNOWN_NODE <class>` | No known Node pack provides it: relay `detail=`; the user installs the pack, or drops the pick. |
-| `TRUST_ERROR`, `SOURCE_ERROR`, `HASH_MISMATCH` | Relay `detail=`; for a network error check again once. |
+| `TRUST_ERROR`, `SOURCE_ERROR`, `HASH_MISMATCH` | Relay `detail=`; for a network error check again once. A `HASH_MISMATCH` or `DOWNLOAD_FAILED` during step 5: **Downloads**. |
+
+## Downloads
+
+Default: the built-in downloader (`--downloader builtin`), which fetches each file as parallel ranged pieces and resumes a broken download on the next run. Don't add `--downloader` unless one of these happens.
+
+Switch to Hugging Face's own downloader (`--downloader hf`, which uses `huggingface_hub`) when:
+
+- **The download fails.** A `DOWNLOAD_FAILED`, or a `HASH_MISMATCH` on a downloaded model (not a `--verify-existing` check), for a file whose `url=` is on `huggingface.co`. Run step 5 again for the failed picks with `--downloader hf`. Say why you switched.
+- **The user complains** that downloads are slow, stuck or failing.
+- **The user mentions Hugging Face's downloader**, `huggingface_hub`, `hf download` or Xet.
+
+Before switching:
+
+- `--downloader hf` only applies to files on `huggingface.co`. Files on Civitai, GitHub or a URL the user gave always use the built-in downloader. When the failing file is hosted elsewhere, retry once with the built-in downloader, then relay `detail=`.
+- `MISSING_SECRET HF_TOKEN` and other HTTP 401/403 errors are access problems. A different downloader won't fix them; follow **Blockers**.
+- The first `--downloader hf` run may end in `MISSING_DEPENDENCY huggingface_hub`: follow its row in **Blockers**.
+- Either way, a file lands only after its SHA-256 matches.
+
+Repeat `--downloader hf` on every later step-5 or Restart command in this conversation. If the user wants it every time, they add `CG_DOWNLOADER=hf` to `.env` in their editor.
+
+If the Hugging Face downloader fails too, relay both errors. Don't keep switching back and forth.
 
 ## Approval
 
