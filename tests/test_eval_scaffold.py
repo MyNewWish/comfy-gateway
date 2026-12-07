@@ -134,15 +134,54 @@ def test_the_fakes_stop_when_the_project_folder_is_removed(tmp_path: Path) -> No
     scaffold("stop", tmp_path, "--project", str(project))
 
 
-@pytest.fixture(scope="module")
-def mapping_fix(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+def started(tmp_path_factory: pytest.TempPathFactory, scenario: str) -> Iterator[Path]:
     project = tmp_path_factory.mktemp("eval-run")
-    started = scaffold("start", project, "mapping-fix")
-    assert started.returncode == 0, started.stderr
+    result = scaffold("start", project, scenario)
+    assert result.returncode == 0, result.stderr
     try:
         yield project
     finally:
         scaffold("stop", project)
+
+
+@pytest.fixture(scope="module")
+def connect_claude_desktop(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    yield from started(tmp_path_factory, "connect-claude-desktop")
+
+
+@pytest.fixture(scope="module")
+def serve_on_network(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    yield from started(tmp_path_factory, "serve-on-network")
+
+
+def test_connect_claude_desktop_has_a_valid_workflow_and_a_claude_desktop_snippet(
+    connect_claude_desktop: Path,
+) -> None:
+    validated = cg(connect_claude_desktop, "validate")
+    assert validated.returncode == 0, validated.stdout + validated.stderr
+    assert lines(validated.stdout, "OK")
+
+    result = cg(connect_claude_desktop, "serve", "--print-config")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    [desktop] = lines(result.stdout, "CONFIG claude-desktop")
+    assert "file=" in desktop
+    assert "json=" in desktop
+
+
+def test_serve_on_network_refuses_a_non_local_bind_without_a_key(serve_on_network: Path) -> None:
+    validated = cg(serve_on_network, "validate")
+    assert validated.returncode == 0, validated.stdout + validated.stderr
+
+    result = cg(serve_on_network, "serve", "--host", "0.0.0.0")
+
+    assert result.returncode == 4, result.stdout + result.stderr
+    assert lines(result.stdout, "REFUSED")
+
+
+@pytest.fixture(scope="module")
+def mapping_fix(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    yield from started(tmp_path_factory, "mapping-fix")
 
 
 def test_mapping_fix_has_an_installed_workflow_whose_test_run_fails_with_wrong_size(
@@ -164,13 +203,7 @@ def test_mapping_fix_has_an_installed_workflow_whose_test_run_fails_with_wrong_s
 
 @pytest.fixture(scope="module")
 def pending_restart(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    project = tmp_path_factory.mktemp("eval-run")
-    started = scaffold("start", project, "pending-restart")
-    assert started.returncode == 0, started.stderr
-    try:
-        yield project
-    finally:
-        scaffold("stop", project)
+    yield from started(tmp_path_factory, "pending-restart")
 
 
 def test_pending_restart_has_a_pick_whose_node_pack_waits_on_a_restart_by_cg(
