@@ -30,6 +30,15 @@ def mapping_of(project: Path, workflow: str) -> dict[str, Any]:
     return json.loads((project / "workflows" / workflow / "mapping.json").read_text("utf-8"))
 
 
+def bound(prompt: dict[str, Any], mapping: dict[str, Any], param: str) -> list[Any]:
+    """The values the prompt holds at each of the Param's Binds."""
+    values: list[Any] = []
+    for bind in mapping["params"][param]["binds"]:
+        node, field = bind["to"].split(".", 1)
+        values.append(prompt[node]["inputs"][field])
+    return values
+
+
 def submitted(fake_comfy: FakeComfy) -> list[dict[str, Any]]:
     """The prompts the fake ComfyUI received, in order."""
     return [r["json"]["prompt"] for r in fake_comfy.requests("/prompt") if r["method"] == "POST"]

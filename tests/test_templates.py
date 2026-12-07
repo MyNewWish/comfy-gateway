@@ -94,13 +94,6 @@ def test_cg_templates_unknown_task_is_an_error(
     assert lines(capsys.readouterr().out, "TEMPLATE") == []
 
 
-@pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
-    return project_dir
-
-
 @pytest.mark.parametrize("template", sorted(CURATED))
 def test_each_template_sets_up_and_passes_its_test_run(
     template: str, project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]

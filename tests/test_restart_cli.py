@@ -18,13 +18,6 @@ def lines(out: str, code: str) -> list[str]:
     return [line for line in out.splitlines() if line.startswith(f"{code} ")]
 
 
-@pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
-    return project_dir
-
-
 def reboots(fake: FakeComfy) -> list[str]:
     return [r["path"] for r in fake.requests() if r["path"].endswith("/manager/reboot")]
 

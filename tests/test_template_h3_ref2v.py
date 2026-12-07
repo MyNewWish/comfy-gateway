@@ -9,27 +9,16 @@ import pytest
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
 from fakes.plugin import FakeComfy
-from template_helpers import install_models, mapping_of, submitted
+from template_helpers import bound, install_models, mapping_of, submitted
 
 REFERENCES = [f"image_{k}" for k in range(1, 10)]
 """MiniMaxH3ReferenceToVideo's `ref_images` autogrow takes at most 9 pictures."""
 
 
 @pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
+def project(project: Path, fake_comfy: FakeComfy) -> Path:
     install_models(fake_comfy, "h3-ref2v")
-    return project_dir
-
-
-def bound(prompt: dict[str, Any], mapping: dict[str, Any], param: str) -> list[Any]:
-    """The values the prompt holds at each of the Param's Binds."""
-    values: list[Any] = []
-    for bind in mapping["params"][param]["binds"]:
-        node, field = bind["to"].split(".", 1)
-        values.append(prompt[node]["inputs"][field])
-    return values
+    return project
 
 
 def reference_inputs(prompt: dict[str, Any]) -> dict[str, Any]:

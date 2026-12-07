@@ -13,13 +13,6 @@ from template_helpers import install_models
 from test_validate_cli import add_workflow, read_mapping, write_mapping
 
 
-@pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
-    return project_dir
-
-
 def prompts(fake_comfy: FakeComfy) -> list[dict[str, Any]]:
     return [r["json"]["prompt"] for r in fake_comfy.requests("/prompt") if r["method"] == "POST"]
 

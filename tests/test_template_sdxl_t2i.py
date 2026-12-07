@@ -12,11 +12,9 @@ from template_helpers import install_models, mapping_of, submitted
 
 
 @pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
+def project(project: Path, fake_comfy: FakeComfy) -> Path:
     install_models(fake_comfy, "sdxl-t2i")
-    return project_dir
+    return project
 
 
 def _nodes(prompt: dict[str, Any], class_type: str) -> list[dict[str, Any]]:

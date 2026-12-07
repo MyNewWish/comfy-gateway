@@ -18,13 +18,6 @@ NAME = "qwen-image-21-edit"
 TEMPLATES = Path(comfy_gateway.templates.__file__).parent
 
 
-@pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
-    return project_dir
-
-
 def node_id(prompt: dict[str, Any], class_type: str) -> str:
     (found,) = [nid for nid, n in prompt.items() if n["class_type"] == class_type]
     return found

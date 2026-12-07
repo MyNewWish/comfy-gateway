@@ -12,11 +12,9 @@ from template_helpers import fields, install_models, lines, mapping_of, submitte
 
 
 @pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
+def project(project: Path, fake_comfy: FakeComfy) -> Path:
     install_models(fake_comfy, "flux3-klein-t2i")
-    return project_dir
+    return project
 
 
 def only(prompt: dict[str, Any], class_type: str) -> dict[str, Any]:
