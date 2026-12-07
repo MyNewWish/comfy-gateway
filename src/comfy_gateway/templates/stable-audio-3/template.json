@@ -1,0 +1,12 @@
+{
+  "title": "Stable Audio 3 sounds",
+  "description": "Sound effects, ambiences, one-shots and short loops from a description with Stability AI's Stable Audio 3 medium (8 steps). Licence: Stable Audio Community License (Stability AI Community License: free for research, non-commercial use and commercial use under US $1M annual revenue).",
+  "tasks": ["text2audio"],
+  "label": "balanced",
+  "pick_if": "you want sound effects or short ambient audio from a description, not songs",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/sounds.js soundGraph (Sounds, Stable Audio 3 medium) @ 28440a8",
+    "comfyui_template": "audio_stable_audio_3_medium"
+  }
+}

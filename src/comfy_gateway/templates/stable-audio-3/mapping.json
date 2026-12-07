@@ -1,0 +1,56 @@
+{
+  "id": "stable-audio-3",
+  "kind": "audio",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "description": "a description of the sound: its source, material, space and how it moves through time",
+      "binds": [
+        {
+          "to": "3.text",
+          "title": "Description"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 4,
+      "min": 1,
+      "max": 120,
+      "description": "seconds",
+      "binds": [
+        {
+          "to": "5.seconds",
+          "title": "Empty Audio Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "6.seed",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "8",
+      "type": "audio",
+      "name": "audio"
+    }
+  ],
+  "prompt_guide": "prompt describes one sound in one or two dense sentences, no lists. For a sound effect, name the source, what it is made of (metal, wood, glass, skin, water), the space it happens in (a small room, a hall, outdoors, underwater, close or far) and how it moves through time (the attack, what follows, how it ends): \"A heavy wooden door slams shut in a stone hallway, a short echo after.\" For an ambience, name the place, the steady bed of sound and two or three details that come and go over it, with how near or far each one is, so it loops naturally. For a one-shot sample, name the instrument or source, how it is struck or played, its tone and how it is recorded (dry or roomy, close-miked). For a music loop, name the instrument or groove, the style, the mood and the tempo in BPM. Set duration in seconds: impacts and clicks 1-3, actions 3-6, ambiences 10-30, loops one or two bars. For songs with vocals use a music Template instead.",
+  "test": {
+    "overrides": {
+      "prompt": "Steady rain on a tin roof, distant rolling thunder, water dripping from a gutter close by.",
+      "duration": 4
+    }
+  }
+}
