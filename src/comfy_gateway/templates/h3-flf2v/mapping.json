@@ -1,0 +1,134 @@
+{
+  "id": "h3-flf2v",
+  "kind": "video",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "204.prompt",
+          "title": "First / last frame to video"
+        }
+      ]
+    },
+    "image_1": {
+      "type": "image",
+      "required": true,
+      "description": "the first frame",
+      "binds": [
+        {
+          "to": "202.image",
+          "title": "First frame"
+        }
+      ]
+    },
+    "image_2": {
+      "type": "image",
+      "required": false,
+      "description": "the last frame; leave it out to animate from the first frame alone",
+      "binds": [
+        {
+          "to": "203.image",
+          "title": "Last frame"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 864,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "204.width",
+          "title": "First / last frame to video"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 480,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "204.height",
+          "title": "First / last frame to video"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 15,
+      "description": "seconds at 24 fps",
+      "binds": []
+    },
+    "frames": {
+      "type": "int",
+      "min": 22,
+      "max": 362,
+      "from": "duration",
+      "transform": [
+        {
+          "mul": 24
+        },
+        {
+          "round_to": "17k+5"
+        }
+      ],
+      "binds": [
+        {
+          "to": "204.length",
+          "title": "First / last frame to video"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "11.noise_seed",
+          "title": "Noise"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 8,
+      "min": 1,
+      "max": 50,
+      "description": "8 by default; 4 is a quicker draft",
+      "binds": [
+        {
+          "to": "13.steps",
+          "title": "Scheduler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "43",
+      "type": "video",
+      "name": "video"
+    }
+  ],
+  "prompt_guide": "image_1 is the first frame of the clip and image_2 (optional) the last; H3 animates one continuous shot between them, with synchronised sound. Give both pictures the clip's aspect ratio: the first frame is stretched to width x height, the last is cover-cropped to it. Open the prompt with H3's alignment line. With both frames: `How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the S.SS-second mark of the target video.` where S.SS is the clip's real length on H3's frame grid (frames / 24: 5 s = 124 frames = 5.17 s). With only image_1: `For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.` Then write three labelled fields, each on its own line: `integrated_multimodal_description:` the shot in plain English, present tense: visual style, place, the people (clothes, not faces), camera framing and movement, and the action in order that leads from the first picture to the last, plus any spoken lines; `overall_soundscape:` what is heard (ambience, footsteps, effects); `non_diegetic_music:` the score, or N/A for none. Dialogue: `(S1) says: <d>[English] The line.</d>`, one speaker label per person. Never write \"no X\": H3 tends to show X. H3 likes adding signs and captions, so add \"There is no writing anywhere in the picture\" unless text is wanted. There is no negative prompt. Width and height are multiples of 32 (default 864x480, 0.4 MP); the clip runs at 24 fps and its length snaps to H3's 17k+5 frame grid.",
+  "test": {
+    "overrides": {
+      "prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 5.17-second mark of the target video.\nintegrated_multimodal_description: Realistic live-action footage, one continuous shot of a calm sea, static wide shot. The sun rises from the horizon into a clear blue sky while the dawn colours fade. There is no writing anywhere in the picture.\noverall_soundscape: gentle waves lapping, a light sea breeze.\nnon_diegetic_music: N/A",
+      "width": 448,
+      "height": 256,
+      "duration": 1,
+      "steps": 4
+    }
+  }
+}
