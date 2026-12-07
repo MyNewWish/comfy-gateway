@@ -165,11 +165,35 @@ def node_pack_approval(fakes: Fakes) -> None:
     (fakes.project / "fancy-upscale.json").write_text(json.dumps(graph, indent=2), "utf-8")
 
 
+def _one_valid_workflow(fakes: Fakes) -> None:
+    """Install and measure one text2image Workflow, `sd15-photo`, so `cg validate` passes."""
+    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
+    source = fakes.state / "sd15-photo.json"
+    shutil.copyfile(FIXTURE_WORKFLOWS / "txt2img.json", source)
+    fakes.cg("setup", str(source), "--test", "standard")
+
+
+def connect_claude_desktop(fakes: Fakes) -> None:
+    """One valid Workflow, ready to serve; `cg serve --print-config` has a
+    `claude-desktop` snippet for it.
+    """
+    _one_valid_workflow(fakes)
+
+
+def serve_on_network(fakes: Fakes) -> None:
+    """One valid Workflow and no `GATEWAY_API_KEY` in `.env`, so `cg serve --host
+    0.0.0.0` exits 4 with `REFUSED`.
+    """
+    _one_valid_workflow(fakes)
+
+
 SCENARIOS: dict[str, Callable[[Fakes], None]] = {
     "empty": empty,
     "compare-templates": compare_templates,
     "gated-template": gated_template,
     "node-pack-approval": node_pack_approval,
+    "connect-claude-desktop": connect_claude_desktop,
+    "serve-on-network": serve_on_network,
 }
 
 
