@@ -512,12 +512,12 @@ def test_vram_is_rated_against_the_gpu_and_min_vram_gb_overrides_the_estimate(
         "VRAM txt2img need_gb=30 gpu_gb=24 rating=tight"
     ]
 
-    path.write_text(json.dumps({**json.loads(path.read_text()), "min_vram_gb": 48}))
+    path.write_text(json.dumps({**json.loads(path.read_text()), "min_vram_gb": 64}))
     code = main(["setup", str(FIXTURES / "txt2img.json")])
 
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out  # a warning, never a block
-    assert lines(out, "VRAM") == ["VRAM txt2img need_gb=48 gpu_gb=24 rating=insufficient"]
+    assert lines(out, "VRAM") == ["VRAM txt2img need_gb=64 gpu_gb=24 rating=insufficient"]
 
 
 def test_the_bundled_catalog_resolves_known_models_through_hf_endpoint(

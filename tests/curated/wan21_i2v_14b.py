@@ -13,4 +13,5 @@ TEMPLATE = Curated(
         ("clip_vision", "clip_vision_h.safetensors"),
     ),
     rating_16gb="tight",
+    rating_8gb="insufficient",
 )

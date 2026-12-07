@@ -13,4 +13,5 @@ TEMPLATE = Curated(
         ("vae", "minimax_h3_audio_vae_fp32.safetensors"),
     ),
     rating_16gb="tight",
+    rating_8gb="insufficient",
 )
