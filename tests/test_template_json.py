@@ -192,6 +192,28 @@ def test_provenance_names_the_iv_studio_graph_and_the_comfyui_template(
     }
 
 
+@pytest.mark.parametrize(
+    ("template", "shown"),
+    [
+        ("h3-t2v", "MiniMax H3"),
+        ("h3-flf2v", "MiniMax H3"),
+        ("h3-ref2v", "MiniMax H3"),
+        ("h3-image-t2i", "MiniMax-H3-Image"),
+        ("h3-image-edit", "MiniMax-H3-Image"),
+        ("music3", "MiniMax-Music3"),
+    ],
+)
+def test_a_minimax_templates_description_names_the_licences_attribution_term(
+    template: str, shown: str
+) -> None:
+    # Each MiniMax licence (section IV.2, or 3.1 for Music3): a commercial product or
+    # service that uses the model must prominently display its name in its user interface.
+    found = templates.find(template)
+
+    assert found is not None
+    assert f'show "{shown}" in its user interface' in found.description
+
+
 @pytest.mark.parametrize("template", [t.name for t in templates.predefined()])
 def test_every_shipped_template_json_is_valid(template: str) -> None:
     found = templates.find(template)

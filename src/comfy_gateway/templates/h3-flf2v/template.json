@@ -1,6 +1,6 @@
 {
   "title": "MiniMax H3 first / last frame to video (with sound)",
-  "description": "Animates from a start image to an end image (the end image is optional) with synchronised audio, MiniMax H3 fl2va (int8) with the DMAD 4-step LoRA and sparse attention, 8 steps at 24 fps, 864x480 by default. Licence: MiniMax H3 Community License (excludes the EU, UK, South Korea and USA).",
+  "description": "Animates from a start image to an end image (the end image is optional) with synchronised audio, MiniMax H3 fl2va (int8) with the DMAD 4-step LoRA and sparse attention, 8 steps at 24 fps, 864x480 by default. Licence: MiniMax H3 Community License (excludes the EU, UK, South Korea and USA): a commercial product or service that uses it must prominently show \"MiniMax H3\" in its user interface, and above $20M yearly revenue it needs MiniMax's prior written authorization.",
   "tasks": [
     "image2video"
   ],

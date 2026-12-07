@@ -1,6 +1,6 @@
 {
   "title": "MiniMax H3 reference to video (with sound)",
-  "description": "Keeps characters and objects consistent from up to 9 reference pictures (<Picture 1> .. <Picture 9>), with synchronised audio: MiniMax H3 ref2va (int8) with the DMAD 4-step LoRA and sparse attention, 8 steps at 24 fps, 864x480 by default. Licence: MiniMax H3 Community License (excludes the EU, UK, South Korea and USA).",
+  "description": "Keeps characters and objects consistent from up to 9 reference pictures (<Picture 1> .. <Picture 9>), with synchronised audio: MiniMax H3 ref2va (int8) with the DMAD 4-step LoRA and sparse attention, 8 steps at 24 fps, 864x480 by default. Licence: MiniMax H3 Community License (excludes the EU, UK, South Korea and USA): a commercial product or service that uses it must prominently show \"MiniMax H3\" in its user interface, and above $20M yearly revenue it needs MiniMax's prior written authorization.",
   "tasks": [
     "image2video"
   ],

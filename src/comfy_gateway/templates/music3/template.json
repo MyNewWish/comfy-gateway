@@ -1,6 +1,6 @@
 {
   "title": "MiniMax Music-3 songs",
-  "description": "Full songs up to 5 minutes with the clearest sung words of the open music models, from a prose style caption and tagged lyrics, MiniMax Music-3 (30 steps, tiled audio decode). Slower than ACE-Step: about a minute per minute of song on a 16 GB GPU. Licence: MiniMax-Music3 Community Licence: commercial use allowed; a product that uses it must prominently show \"MiniMax-Music3\"; above $20M yearly revenue it needs MiniMax's prior written authorization; acceptable use policy applies.",
+  "description": "Full songs up to 5 minutes with the clearest sung words of the open music models, from a prose style caption and tagged lyrics, MiniMax Music-3 (30 steps, tiled audio decode). Slower than ACE-Step: about a minute per minute of song on a 16 GB GPU. Licence: MiniMax-Music3 Community Licence: commercial use allowed; a commercial product or service that uses it must prominently show \"MiniMax-Music3\" in its user interface; above $20M yearly revenue it needs MiniMax's prior written authorization; acceptable use policy applies.",
   "tasks": ["text2audio"],
   "label": "best_quality",
   "pick_if": "you want full songs with clear vocals and can wait about a minute per minute of song",
