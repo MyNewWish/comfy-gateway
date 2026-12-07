@@ -6,10 +6,13 @@ from pathlib import Path
 
 import pytest
 
+from comfy_gateway import models
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
+from curated import CURATED
 from fakes.internet import FakeInternet
 from fakes.plugin import FakeComfy, FakeDisk
+from template_helpers import fields
 
 FIXTURES = Path(__file__).parent / "fixtures" / "workflows"
 CHECKPOINT = "v1-5-pruned-emaonly.safetensors"
@@ -239,3 +242,59 @@ def test_check_counts_a_model_two_sources_share_once(
     assert lines(out, "DISK") == [f"DISK total sources=2 need={size} free={size}"]
     assert not lines(out, "NO_SPACE")
     assert len(lines(out, "CLEAR")) == 2
+
+
+def gated_models() -> dict[str, dict[str, str]]:
+    """The bundled Catalog's gated entries, by filename."""
+    entries = json.loads((Path(models.__file__).parent / "catalog.json").read_text("utf-8"))
+    return {e["filename"]: e for e in entries["models"] if e.get("gated")}
+
+
+GATED_TEMPLATES = sorted(
+    name
+    for name, curated in CURATED.items()
+    if any(filename in gated_models() for _, filename in curated.models)
+)
+
+
+def test_the_gated_templates_include_flux2_klein_9b_and_flux3_klein() -> None:
+    assert {
+        "flux2-klein-9b-t2i",
+        "flux2-klein-9b-edit",
+        "flux3-klein-t2i",
+        "flux3-klein-edit",
+    } <= set(GATED_TEMPLATES)
+
+
+@pytest.mark.parametrize("template", GATED_TEMPLATES)
+def test_check_of_a_gated_template_without_a_token_names_hf_token_and_the_licence_page(
+    template: str,
+    project: Path,
+    fake_comfy: FakeComfy,
+    fake_internet: FakeInternet,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    gated = gated_models()
+    for folder, filename in CURATED[template].models:
+        entry = gated.get(filename)
+        if entry is None:
+            fake_comfy.add_model(folder, filename)
+            continue
+        # The fake Hugging Face serves the Catalog's pinned file, behind its licence.
+        repo, path = entry["url"].removeprefix("https://huggingface.co/").split("/resolve/")
+        fake_internet.hf_file(repo, path.split("/", 1)[1], WEIGHTS, gated=True)
+
+    code = main(["setup", f"template:{template}", "--check"])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.MISSING_SECRET, out
+    secrets = lines(out, "MISSING_SECRET")
+    assert secrets
+    for secret in secrets:
+        found = fields(secret)
+        assert secret.startswith("MISSING_SECRET HF_TOKEN ")
+        assert found["url"] == gated[found["file"]]["gated"]
+        assert "accept the licence there" in found["fix"]
+    assert not (project / "workflows" / template).exists()
