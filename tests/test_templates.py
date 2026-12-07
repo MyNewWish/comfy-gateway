@@ -55,6 +55,22 @@ def test_cg_templates_lists_each_predefined_template_with_its_kind_task_label_an
         assert row["version"].strip()
 
 
+@pytest.mark.parametrize("task", ["text2image", "image2image"])
+def test_cg_templates_task_rows_span_fast_to_best_quality_with_distinct_pick_ifs(
+    task: str,
+    no_gpu: None,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = main(["templates", "--task", task])
+
+    out = capsys.readouterr().out
+    assert code == ExitCode.OK, out
+    rows = predefined(out).values()
+    assert {row["label"] for row in rows} == {"fast", "balanced", "best_quality"}
+    pick_ifs = [row["pick_if"] for row in rows]
+    assert len(set(pick_ifs)) == len(pick_ifs)
+
+
 @pytest.mark.parametrize("task", TASKS)
 def test_cg_templates_task_lists_only_the_templates_serving_that_task(
     task: str,

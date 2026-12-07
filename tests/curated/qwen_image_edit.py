@@ -4,7 +4,7 @@ TEMPLATE = Curated(
     name="qwen-image-edit",
     kind="image_edit",
     task="image2image",
-    label="balanced",
+    label="fast",
     models=(
         ("diffusion_models", "qwen_image_edit_2509_fp8_e4m3fn.safetensors"),
         ("loras", "Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors"),
