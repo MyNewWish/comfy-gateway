@@ -414,6 +414,18 @@ class TestResolve:
         with pytest.raises(mapping.MappingError, match="image_1 is required"):
             mapping.resolve(m, {"image_2": "b.png"})
 
+    def test_pruning_an_unset_optional_image_needs_the_node_definitions(
+        self, node_defs: dict[str, Any]
+    ) -> None:
+        graph = load_workflow("edit_two_refs")
+        m = mapping.generate("edit", graph, node_defs)
+        m.params["image_2"].required = False
+        values = mapping.resolve(m, {"image_1": "a.png"})
+
+        with pytest.raises(mapping.MappingError, match="node definitions"):
+            mapping.apply(graph, m, values)
+        assert "11" not in mapping.apply(graph, m, values, node_defs)
+
     def test_a_value_outside_the_enum_is_refused(self) -> None:
         m = mapping.generate("video", VIDEO_GRAPH)
         m.params["quality"] = mapping.Param(type="string", enum=["fast", "best"])

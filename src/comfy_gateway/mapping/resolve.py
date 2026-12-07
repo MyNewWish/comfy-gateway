@@ -65,10 +65,13 @@ def apply(
 ) -> Graph:
     """A copy of `graph` with each value written to every Bind of its Param.
 
-    Optional media Params without a value are pruned first (see `prune`): pass
-    `node_defs` when `unset_media` names any.
+    Optional media Params without a value are pruned first (see `prune`), which
+    needs `node_defs`: raises MappingError without them when `unset_media` names any.
     """
-    out = prune(graph, mapping, unset_media(mapping, values), node_defs or {})
+    unset = unset_media(mapping, values)
+    if unset and node_defs is None:
+        raise MappingError(f"pruning {', '.join(unset)} needs ComfyUI's node definitions")
+    out = prune(graph, mapping, unset, node_defs or {})
     for name, value in values.items():
         param = mapping.params.get(name)
         if param is None:
