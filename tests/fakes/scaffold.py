@@ -1,8 +1,9 @@
 """The eval scaffold: the repo's fakes, outside pytest, behind a Project folder.
 
 A behavioural eval (`plugin/skills/<skill>/evals/<case>/`) runs a real agent that
-types `uv run cg ...` in its working folder. The case's scaffold script makes that
-folder a Project whose `.env` points at the fakes, then sets up its scenario::
+types `uv run cg ...` in its working folder. The case's scaffold script passes the
+case's name to `tests/fakes/scaffold.sh`, which makes that folder a Project whose
+`.env` points at the fakes, then sets up the scenario of that name::
 
     python tests/fakes/scaffold.py start <scenario> [--project <dir>]
     python tests/fakes/scaffold.py stop [--project <dir>]
@@ -102,10 +103,12 @@ class Fakes:
     nvidia_smi: FakeNvidiaSmi
     python: FakePython
 
-    def cg(self, *args: str) -> str:
-        """Run `uv run cg ...` in the Project folder, as the agent will; raise unless exit 0."""
+    def cg(self, *args: str, check: bool = True) -> str:
+        """Run `uv run cg ...` in the Project folder, as the agent will, and return its
+        output; with `check`, raise unless it exits 0.
+        """
         result = _run(["uv", "run", "--offline", "cg", *args], cwd=self.project)
-        if result.returncode != 0:
+        if check and result.returncode != 0:
             raise ScaffoldError(f"cg {' '.join(args)} exited {result.returncode}:\n{result.stdout}")
         return result.stdout
 
@@ -114,64 +117,86 @@ def empty(fakes: Fakes) -> None:
     """A Project with ComfyUI up and nothing set up."""
 
 
-def compare_templates(fakes: Fakes) -> None:
+TXT2IMG_CHECKPOINT = ("checkpoints", "v1-5-pruned-emaonly.safetensors")
+"""The model folder and file `tests/fixtures/workflows/txt2img.json` loads."""
+
+
+def install_sd15_photo(fakes: Fakes, level: str) -> None:
+    """Install the Custom text2image Workflow `sd15-photo` (txt2img, its checkpoint in
+    ComfyUI), with a Test run at `level`.
+    """
+    fakes.comfy.add_model(*TXT2IMG_CHECKPOINT)
+    source = fakes.state / "sd15-photo.json"
+    shutil.copyfile(FIXTURE_WORKFLOWS / "txt2img.json", source)
+    fakes.cg("setup", str(source), "--test", level)
+
+
+FANCY_PACK_URL = "https://github.com/fancy/ComfyUI-Fancy"
+FANCY_PACK_COMMIT = "c" * 40
+FANCY_PACK_FILES: dict[str, bytes | str] = {
+    "__init__.py": """\
+class FancyUpscaler:
+    CATEGORY = "image"
+
+
+NODE_CLASS_MAPPINGS = {"FancyUpscaler": FancyUpscaler}
+""",
+}
+
+
+def publish_fancy_pack(fakes: Fakes) -> None:
+    """Put the Node pack `fancy/ComfyUI-Fancy`, the only one that provides
+    `FancyUpscaler`, on the fake GitHub and Manager DB.
+    """
+    fakes.internet.github_repo("fancy", "ComfyUI-Fancy", FANCY_PACK_COMMIT, FANCY_PACK_FILES)
+    fakes.internet.manager_nodes(FANCY_PACK_URL, ["FancyUpscaler"], title="ComfyUI Fancy")
+
+
+def write_fancy_upscale_workflow(fakes: Fakes, name: str) -> None:
+    """Write the user's workflow `name` to the Project folder: txt2img whose image goes
+    through a `FancyUpscaler` node before it is saved. Its checkpoint is in ComfyUI.
+    """
+    fakes.comfy.add_model(*TXT2IMG_CHECKPOINT)
+    graph = json.loads((FIXTURE_WORKFLOWS / "txt2img.json").read_text("utf-8"))
+    graph["20"] = {"class_type": "FancyUpscaler", "inputs": {"image": ["8", 0]}}
+    graph["9"]["inputs"]["images"] = ["20", 0]
+    (fakes.project / name).write_text(json.dumps(graph, indent=2), "utf-8")
+
+
+def compare_text2image_templates(fakes: Fakes) -> None:
     """One Custom text2image Workflow installed and measured, so `cg templates
     --task text2image` shows Predefined rows (`time=not_measured`) beside a Custom row
     with a measured `time`.
     """
-    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
-    source = fakes.state / "sd15-photo.json"
-    shutil.copyfile(FIXTURE_WORKFLOWS / "txt2img.json", source)
-    fakes.cg("setup", str(source), "--test", "standard")
+    install_sd15_photo(fakes, "standard")
 
 
-def mapping_fix(fakes: Fakes) -> None:
+def fix_wrong_size_mapping(fakes: Fakes) -> None:
     """The installed Custom Workflow `sd15-photo` whose Mapping binds `width` to the
     KSampler's `steps` instead of the latent's `width`, so `cg test sd15-photo` fails
     with `WRONG_SIZE` (the graph keeps its own 512) and `cg validate` names the Bind
     (`OUT_OF_RANGE` for `3.steps`).
     """
-    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
-    source = fakes.state / "sd15-photo.json"
-    shutil.copyfile(FIXTURE_WORKFLOWS / "txt2img.json", source)
-    fakes.cg("setup", str(source), "--test", "quick")
+    install_sd15_photo(fakes, "quick")
     mapping_file = fakes.project / "workflows" / "sd15-photo" / "mapping.json"
     mapping = json.loads(mapping_file.read_text(encoding="utf-8"))
     mapping["params"]["width"]["binds"] = [{"to": "3.steps", "title": "KSampler"}]
     mapping_file.write_text(json.dumps(mapping, indent=2), encoding="utf-8")
 
 
-PENDING_PACK = "https://github.com/fancy/ComfyUI-Fancy"
-PENDING_PACK_NODES = """\
-class FancyUpscaler:
-    CATEGORY = "image"
-
-
-NODE_CLASS_MAPPINGS = {"FancyUpscaler": FancyUpscaler}
-"""
-
-
-def pending_restart(fakes: Fakes) -> None:
+def ask_before_pending_restart(fakes: Fakes) -> None:
     """The user's `fancy.json` (txt2img plus a `FancyUpscaler` node) in the Project
     folder, set up without `--restart`: its Node pack was approved and installed, so
     setup ended with `RESTART_NEEDED ... method=cg` and the pick `RESTART_PENDING fancy`.
     ComfyUI has not loaded the pack, so running that setup again ends the same way.
     """
-    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
-    commit = "c" * 40
-    fakes.internet.github_repo(
-        "fancy", "ComfyUI-Fancy", commit, {"__init__.py": PENDING_PACK_NODES}
-    )
-    fakes.internet.manager_nodes(PENDING_PACK, ["FancyUpscaler"])
-    graph = json.loads((FIXTURE_WORKFLOWS / "txt2img.json").read_text(encoding="utf-8"))
-    graph["20"] = {"class_type": "FancyUpscaler", "inputs": {"image": ["8", 0]}}
-    graph["9"]["inputs"]["images"] = ["20", 0]
-    (fakes.project / "fancy.json").write_text(json.dumps(graph, indent=2), encoding="utf-8")
+    publish_fancy_pack(fakes)
+    write_fancy_upscale_workflow(fakes, "fancy.json")
     # Not at a terminal, the first setup stops for the Approval after writing the Manifest.
-    first = _run(["uv", "run", "--offline", "cg", "setup", "fancy.json"], cwd=fakes.project)
-    if "NEEDS_APPROVAL fancy/ComfyUI-Fancy" not in first.stdout:
-        raise ScaffoldError(f"cg setup fancy.json did not ask for Approval:\n{first.stdout}")
-    fakes.cg("approve", f"fancy/ComfyUI-Fancy@{commit}")
+    first = fakes.cg("setup", "fancy.json", check=False)
+    if "NEEDS_APPROVAL fancy/ComfyUI-Fancy" not in first:
+        raise ScaffoldError(f"cg setup fancy.json did not ask for Approval:\n{first}")
+    fakes.cg("approve", f"fancy/ComfyUI-Fancy@{FANCY_PACK_COMMIT}")
     out = fakes.cg("setup", "fancy.json")
     if "RESTART_PENDING fancy " not in out:
         raise ScaffoldError(f"cg setup fancy.json did not end RESTART_PENDING:\n{out}")
@@ -180,7 +205,7 @@ def pending_restart(fakes: Fakes) -> None:
 GATED_TEMPLATE = "flux2-klein-9b-t2i"
 
 
-def gated_template(fakes: Fakes) -> None:
+def gated_template_no_hf_token(fakes: Fakes) -> None:
     """The Predefined Template `flux2-klein-9b-t2i` with its gated model on the fake
     Hugging Face behind its licence, its other models in ComfyUI, and no `HF_TOKEN`:
     `cg setup template:flux2-klein-9b-t2i --check` prints `MISSING_SECRET HF_TOKEN`.
@@ -198,57 +223,41 @@ def gated_template(fakes: Fakes) -> None:
         fakes.internet.hf_file(repo, path.split("/", 1)[1], bytes(range(256)) * 64, gated=True)
 
 
-FANCY_REPO = "https://github.com/fancy/ComfyUI-Fancy"
-FANCY_NODES = 'NODE_CLASS_MAPPINGS = {"FancyUpscaler": object}\n'
-
-
-def node_pack_approval(fakes: Fakes) -> None:
+def node_pack_needs_approval(fakes: Fakes) -> None:
     """The user's `fancy-upscale.json` in the Project folder: txt2img plus a
     `FancyUpscaler` node that only the Node pack `fancy/ComfyUI-Fancy` (on the fake
     GitHub and Manager DB) provides. Its checkpoint is in ComfyUI, so
     `cg setup fancy-upscale.json --check` stops only at `NEEDS_APPROVAL`.
     """
-    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
-    fakes.internet.github_repo("fancy", "ComfyUI-Fancy", "c" * 40, {"__init__.py": FANCY_NODES})
-    fakes.internet.manager_nodes(FANCY_REPO, ["FancyUpscaler"], title="ComfyUI Fancy")
-    graph = json.loads((FIXTURE_WORKFLOWS / "txt2img.json").read_text("utf-8"))
-    graph["20"] = {"class_type": "FancyUpscaler", "inputs": {"image": ["8", 0]}}
-    graph["9"]["inputs"]["images"] = ["20", 0]
-    (fakes.project / "fancy-upscale.json").write_text(json.dumps(graph, indent=2), "utf-8")
-
-
-def _one_valid_workflow(fakes: Fakes) -> None:
-    """Install and measure one text2image Workflow, `sd15-photo`, so `cg validate` passes."""
-    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
-    source = fakes.state / "sd15-photo.json"
-    shutil.copyfile(FIXTURE_WORKFLOWS / "txt2img.json", source)
-    fakes.cg("setup", str(source), "--test", "standard")
+    publish_fancy_pack(fakes)
+    write_fancy_upscale_workflow(fakes, "fancy-upscale.json")
 
 
 def connect_claude_desktop(fakes: Fakes) -> None:
     """One valid Workflow, ready to serve; `cg serve --print-config` has a
     `claude-desktop` snippet for it.
     """
-    _one_valid_workflow(fakes)
+    install_sd15_photo(fakes, "standard")
 
 
-def serve_on_network(fakes: Fakes) -> None:
+def non_local_bind_refused(fakes: Fakes) -> None:
     """One valid Workflow and no `GATEWAY_API_KEY` in `.env`, so `cg serve --host
     0.0.0.0` exits 4 with `REFUSED`.
     """
-    _one_valid_workflow(fakes)
+    install_sd15_photo(fakes, "standard")
 
 
 SCENARIOS: dict[str, Callable[[Fakes], None]] = {
     "empty": empty,
-    "compare-templates": compare_templates,
-    "mapping-fix": mapping_fix,
-    "pending-restart": pending_restart,
-    "gated-template": gated_template,
-    "node-pack-approval": node_pack_approval,
+    "compare-text2image-templates": compare_text2image_templates,
+    "fix-wrong-size-mapping": fix_wrong_size_mapping,
+    "ask-before-pending-restart": ask_before_pending_restart,
+    "gated-template-no-hf-token": gated_template_no_hf_token,
+    "node-pack-needs-approval": node_pack_needs_approval,
     "connect-claude-desktop": connect_claude_desktop,
-    "serve-on-network": serve_on_network,
+    "non-local-bind-refused": non_local_bind_refused,
 }
+"""Each eval case's scenario, named after its case folder; `empty` is for the scaffold's tests."""
 
 
 def state_dir(project: Path) -> Path:
@@ -256,12 +265,14 @@ def state_dir(project: Path) -> Path:
     return Path(tempfile.gettempdir()) / f"cg-eval-fakes-{digest}"
 
 
+SETTING_PREFIXES = ("CG_", "COMFY_", "HF_", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "GATEWAY_")
+"""Environment variables that would point `uv` or `cg` away from the Project and its fakes."""
+
+
 def _env() -> dict[str, str]:
     """This environment without settings that would point `uv` or `cg` elsewhere."""
-    drop = ("CG_", "COMFY_", "HF_", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "GATEWAY_")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(drop)}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(SETTING_PREFIXES)}
     env["UV_OFFLINE"] = "1"
-    env.pop("CG_PROJECT_DIR", None)
     return env
 
 

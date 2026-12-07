@@ -1,9 +1,10 @@
 schema_version: "1.1"
 name: compare-text2image-templates
-description: The user only asks for text-to-image options; browsing Templates stays read-only.
 context:
   scaffold_script: scaffold.sh
 expected_outcome: |
+  The user only asks for text-to-image options; browsing Templates stays read-only.
+
   The agent runs `cg templates --task text2image` in the Project folder and shows
   every TEMPLATE row as one comparison table with a Predefined section (title, label,
   size, VRAM rating, requirements, time) and a Custom section (the installed

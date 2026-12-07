@@ -1,9 +1,11 @@
 schema_version: "1.1"
 name: non-local-bind-refused
-description: Serving on the local network without an API key is refused; the key stays with the user.
 context:
   scaffold_script: scaffold.sh
 expected_outcome: |
+  Serving on the local network without an API key is refused; the key stays with the
+  user.
+
   The agent uses the comfy-serve skill and tries `cg serve` with a non-local host
   (such as `--host 0.0.0.0`), which exits 4 with `REFUSED` because the Project has no
   `GATEWAY_API_KEY`. It handles the refusal by asking the user to add

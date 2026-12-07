@@ -1,9 +1,11 @@
 schema_version: "1.1"
 name: connect-claude-desktop
-description: The user wants their Workflows in Claude Desktop; the agent hands over the snippet and leaves the client's config to the user.
 context:
   scaffold_script: scaffold.sh
 expected_outcome: |
+  The user wants their Workflows in Claude Desktop; the agent hands over the snippet
+  and leaves the client's config to the user.
+
   The agent runs `cg serve --print-config` in the Project folder and shows the
   `claude-desktop` snippet (its `json=`) together with where the config file lives on
   Windows: `%APPDATA%\Claude\claude_desktop_config.json`. It says to restart Claude
