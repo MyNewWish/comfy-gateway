@@ -18,6 +18,7 @@ import logging
 import secrets
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -231,7 +232,7 @@ class Jobs:
             folder=(root or self.config.outputs_dir / day) / job_id,
             params=values,
             seed=_seed(loaded, values),
-            prompt_id=f"cg-{secrets.token_hex(12)}",
+            prompt_id=str(uuid.uuid4()),  # ComfyUI 0.47+ accepts only a UUID
             inputs=inputs,
             submitted_at=time.time(),
         )
