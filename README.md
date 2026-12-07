@@ -2,6 +2,9 @@
 
 [![CI](https://github.com/MyNewWish/comfy-gateway/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MyNewWish/comfy-gateway/actions/workflows/ci.yml)
 
+> [!NOTE]
+> comfy-gateway has only been tested on Windows, with Claude Code as the agent, against a local ComfyUI on an NVIDIA RTX 4080. Other operating systems, agent CLIs and GPUs should work but are untested. If something goes wrong, please [open a GitHub issue](https://github.com/MyNewWish/comfy-gateway/issues).
+
 Your local ComfyUI, callable from any agent or script.
 
 comfy-gateway turns ComfyUI workflows into Workflows with a clean interface, then serves them as an OpenAI-compatible API and an MCP server. Ask your coding agent for a text-to-video Workflow and it compares the Templates that fit your GPU, downloads the models, asks before installing anything that can run code, and checks the result with a Test run. Then generate images, video and audio from Claude Code, Claude Desktop, Codex, Cursor or an OpenAI SDK script.
