@@ -219,17 +219,16 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
                 },
                 status=400,
             )
-        prompt_id = body.get("prompt_id")
-        if prompt_id is None:
-            prompt_id = str(uuid.uuid4())
-        elif not _is_canonical_uuid(prompt_id):
-            # ComfyUI 0.47.0 accepts only a canonical lowercase hyphenated UUID.
+        prompt_id = body.get("prompt_id") or str(uuid.uuid4())
+        if not _canonical_uuid(prompt_id):
+            # What ComfyUI 0.47 replies (recorded from a real one).
             return web.json_response(
                 {
                     "error": {
                         "type": "invalid_prompt_id",
                         "message": "prompt_id must be a valid UUID",
-                        "details": "",
+                        "details": "prompt_id must be a UUID string in canonical lowercase "
+                        "hyphenated form; omit it to let the server generate one",
                         "extra_info": {},
                     },
                     "node_errors": {},
@@ -430,7 +429,7 @@ def _custom_nodes(folder: Path) -> dict[str, Any]:
     return classes
 
 
-def _is_canonical_uuid(value: object) -> bool:
+def _canonical_uuid(value: Any) -> bool:
     try:
         return isinstance(value, str) and str(uuid.UUID(value)) == value
     except ValueError:
