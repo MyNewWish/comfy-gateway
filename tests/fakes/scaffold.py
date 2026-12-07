@@ -1,0 +1,362 @@
+"""The eval scaffold: the repo's fakes, outside pytest, behind a Project folder.
+
+A behavioural eval (`plugin/skills/<skill>/evals/<case>/`) runs a real agent that
+types `uv run cg ...` in its working folder. The case's scaffold script makes that
+folder a Project whose `.env` points at the fakes, then sets up its scenario::
+
+    python tests/fakes/scaffold.py start <scenario> [--project <dir>]
+    python tests/fakes/scaffold.py stop [--project <dir>]
+
+`start` (the Project folder defaults to the current folder):
+
+1. creates the Project folder with `cg init` and a `.venv` whose `cg` is this checkout's,
+   so `uv run cg` installs nothing (`uv` runs offline);
+2. starts a detached supervisor that runs the fake internet (Hugging Face, GitHub,
+   Manager DB, Registry, PyPI, Civitai), a fake ComfyUI on a free port, a fake
+   ComfyUI Python, and a fake `nvidia-smi` (an RTX 4090) in the Project's
+   `.venv` scripts folder, which `uv run` puts first on PATH;
+3. writes `COMFY_URL`, `COMFY_ROOT`, `COMFY_LAUNCHER`, `COMFY_PYTHON`, the
+   `CG_*_URL`/`HF_ENDPOINT` overrides, `CG_COMFY_PORTS` and `CG_DISCOVERY_ROOTS`
+   to `.env`, then runs the scenario and returns once it is ready.
+
+The fakes stop on `stop`, when the Project's `.env` disappears (the eval harness
+deletes the run's folder), or after `--max-life` seconds. Nothing points at the
+user's real ComfyUI (the fakes never use ComfyUI's usual ports) or the internet
+(`uv` runs offline; every outside service is a fake).
+
+A scenario is a function in `SCENARIOS` that changes the fakes' state through
+`Fakes`; a behaviour the fakes lack is added to the fake, not here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO
+
+TESTS_DIR = Path(__file__).resolve().parent.parent
+if str(TESTS_DIR) not in sys.path:
+    sys.path.insert(0, str(TESTS_DIR))
+
+from comfy_gateway.config import COMFY_PORTS, save_settings  # noqa: E402
+from fakes import internet as internet_module  # noqa: E402
+from fakes.internet import FakeInternet  # noqa: E402
+from fakes.plugin import (  # noqa: E402
+    FakeComfy,
+    FakeNvidiaSmi,
+    FakePython,
+    make_fake_comfy,
+    make_fake_comfy_python,
+    make_fake_nvidia_smi,
+)
+
+FIXTURE_WORKFLOWS = TESTS_DIR / "fixtures" / "workflows"
+READY, FAILED, STOP, STOPPED, LOG = "ready", "failed", "stop", "stopped", "scaffold.log"
+START_TIMEOUT = 110
+"""Seconds `start` waits for the scenario; `claude plugin eval` kills a scaffold at 120."""
+DEFAULT_MAX_LIFE = 2 * 60 * 60
+
+PYPROJECT = """\
+# A Project folder for a behavioural eval. `cg` in .venv is this checkout's own
+# (copied launcher), so `uv run cg` installs nothing and needs no network.
+[project]
+name = "eval-project"
+version = "0.1.0"
+description = "comfy-gateway Project folder for a behavioural eval"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.uv]
+package = false
+offline = true
+"""
+
+CG_MAIN = "import sys; from comfy_gateway.cli import main; sys.exit(main(sys.argv[1:]))"
+
+
+class ScaffoldError(Exception):
+    """The Project folder or a scenario could not be set up."""
+
+
+@dataclass
+class Fakes:
+    """What a scenario sets up: the Project folder and the fakes behind it."""
+
+    project: Path
+    state: Path
+    """A folder outside the Project for the fakes' files and scenario inputs."""
+    internet: FakeInternet
+    comfy: FakeComfy
+    nvidia_smi: FakeNvidiaSmi
+    python: FakePython
+
+    def cg(self, *args: str) -> str:
+        """Run `uv run cg ...` in the Project folder, as the agent will; raise unless exit 0."""
+        result = _run(["uv", "run", "--offline", "cg", *args], cwd=self.project)
+        if result.returncode != 0:
+            raise ScaffoldError(f"cg {' '.join(args)} exited {result.returncode}:\n{result.stdout}")
+        return result.stdout
+
+
+def empty(fakes: Fakes) -> None:
+    """A Project with ComfyUI up and nothing set up."""
+
+
+def compare_templates(fakes: Fakes) -> None:
+    """One Custom text2image Workflow installed and measured, so `cg templates
+    --task text2image` shows Predefined rows (`time=not_measured`) beside a Custom row
+    with a measured `time`.
+    """
+    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
+    source = fakes.state / "sd15-photo.json"
+    shutil.copyfile(FIXTURE_WORKFLOWS / "txt2img.json", source)
+    fakes.cg("setup", str(source), "--test", "standard")
+
+
+SCENARIOS: dict[str, Callable[[Fakes], None]] = {
+    "empty": empty,
+    "compare-templates": compare_templates,
+}
+
+
+def state_dir(project: Path) -> Path:
+    digest = hashlib.sha256(str(project).lower().encode()).hexdigest()[:12]
+    return Path(tempfile.gettempdir()) / f"cg-eval-fakes-{digest}"
+
+
+def _env() -> dict[str, str]:
+    """This environment without settings that would point `uv` or `cg` elsewhere."""
+    drop = ("CG_", "COMFY_", "HF_", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "GATEWAY_")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(drop)}
+    env["UV_OFFLINE"] = "1"
+    env.pop("CG_PROJECT_DIR", None)
+    return env
+
+
+def _run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        command,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_env(),
+        timeout=START_TIMEOUT,
+        check=False,
+    )
+
+
+def create_project(project: Path) -> None:
+    """`cg init` the Project folder, with a `.venv` whose `cg` is this checkout's.
+
+    `uv sync` would need the user's uv cache, which the eval harness's environment
+    hides, so the venv is plain and gets a copy of this venv's `cg` launcher (it runs
+    this venv's Python).
+    """
+    project.mkdir(parents=True, exist_ok=True)
+    pyproject = project / "pyproject.toml"
+    if not pyproject.exists():
+        pyproject.write_text(PYPROJECT, encoding="utf-8")
+    base_python = getattr(sys, "_base_executable", sys.executable)
+    steps = (
+        [sys.executable, "-c", CG_MAIN, "init", str(project)],
+        [base_python, "-m", "venv", "--without-pip", str(project / ".venv")],
+    )
+    for command in steps:
+        result = _run(command, cwd=project)
+        if result.returncode != 0:
+            raise ScaffoldError(f"{command[-2:]} failed:\n{result.stdout}{result.stderr}")
+    launcher = "cg.exe" if sys.platform == "win32" else "cg"
+    shutil.copy2(Path(sys.executable).parent / launcher, venv_scripts(project) / launcher)
+
+
+def venv_scripts(project: Path) -> Path:
+    return project / ".venv" / ("Scripts" if sys.platform == "win32" else "bin")
+
+
+def serve(scenario: str, project: Path, state: Path, max_life: float) -> None:
+    """The supervisor: boot the fakes, point the Project at them, run the scenario, wait."""
+    started = time.monotonic()
+    internet = internet_module.serve()
+    comfy: FakeComfy | None = None
+    try:
+        net = next(internet)
+        comfy = make_fake_comfy(state)
+        if comfy.port in COMFY_PORTS:
+            raise ScaffoldError(f"free port {comfy.port} is one of ComfyUI's usual ports")
+        comfy.start()
+        python_dir = state / "comfy-python"
+        python_dir.mkdir()
+        discovery = state / "discovery"
+        discovery.mkdir()
+        fakes = Fakes(
+            project=project,
+            state=state,
+            internet=net,
+            comfy=comfy,
+            nvidia_smi=make_fake_nvidia_smi(venv_scripts(project), state / "nvidia-smi.json"),
+            python=make_fake_comfy_python(python_dir),
+        )
+        save_settings(
+            project,
+            {
+                "COMFY_URL": comfy.url,
+                "COMFY_ROOT": str(comfy.root),
+                "COMFY_LAUNCHER": str(comfy.launcher),
+                "COMFY_PYTHON": str(fakes.python.path),
+                "CG_COMFY_PORTS": str(comfy.port),
+                "CG_DISCOVERY_ROOTS": str(discovery),
+                **net.env(),
+            },
+        )
+        SCENARIOS[scenario](fakes)
+        (state / READY).write_text("ok")
+        env_file = project / ".env"
+        while (
+            not (state / STOP).exists()
+            and env_file.exists()
+            and time.monotonic() - started < max_life
+        ):
+            time.sleep(0.5)
+    except BaseException as error:
+        (state / FAILED).write_text(f"{type(error).__name__}: {error}")
+        raise
+    finally:
+        if comfy is not None:
+            comfy.stop()
+        internet.close()
+        (state / STOPPED).write_text("ok")
+    if not (state / STOP).exists():
+        _remove(state)  # the run ended without `stop`: nobody else cleans up
+
+
+def start(scenario: str, project: Path, max_life: float) -> int:
+    if scenario not in SCENARIOS:
+        print(f"unknown scenario {scenario!r}; known: {', '.join(SCENARIOS)}", file=sys.stderr)
+        return 2
+    state = state_dir(project)
+    if state.exists():
+        stop(project)
+    state.mkdir(parents=True)
+    try:
+        create_project(project)
+    except ScaffoldError as error:
+        print(error, file=sys.stderr)
+        return 1
+    flags = 0
+    if sys.platform == "win32":
+        flags = (
+            subprocess.DETACHED_PROCESS
+            | subprocess.CREATE_NEW_PROCESS_GROUP
+            | subprocess.CREATE_NO_WINDOW
+        )
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "serve",
+        scenario,
+        "--project",
+        str(project),
+        "--max-life",
+        str(max_life),
+    ]
+    with (state / LOG).open("w", encoding="utf-8") as log:
+        try:
+            supervisor = _detach(command, state, log, flags | _breakaway())
+        except OSError:
+            supervisor = _detach(command, state, log, flags)  # this job forbids breaking away
+    deadline = time.monotonic() + START_TIMEOUT
+    while time.monotonic() < deadline:
+        if (state / READY).exists():
+            return 0
+        if (state / FAILED).exists() or supervisor.poll() is not None:
+            break
+        time.sleep(0.2)
+    print(f"scenario {scenario} did not start:\n{_read(state / LOG)}", file=sys.stderr)
+    stop(project)
+    return 1
+
+
+def _breakaway() -> int:
+    return getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
+
+
+def _detach(command: list[str], cwd: Path, log: IO[str], flags: int) -> subprocess.Popen[bytes]:
+    # Not the run folder: on Windows a process's working folder cannot be deleted.
+    return subprocess.Popen(
+        command,
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        env=_env(),
+        creationflags=flags,
+        start_new_session=sys.platform != "win32",
+        close_fds=True,
+    )
+
+
+def stop(project: Path) -> int:
+    state = state_dir(project)
+    if not state.exists():
+        return 0
+    (state / STOP).write_text("stop")
+    deadline = time.monotonic() + 20
+    while not (state / STOPPED).exists() and time.monotonic() < deadline:
+        time.sleep(0.2)
+    _remove(state)
+    return 0
+
+
+def _remove(folder: Path) -> None:
+    """Delete `folder`, retrying while a just-stopped fake still holds a file in it."""
+    for _ in range(20):
+        with contextlib.suppress(OSError):
+            shutil.rmtree(folder)
+        if not folder.exists():
+            return
+        time.sleep(0.25)
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="the eval scaffold: fakes behind a Project folder")
+    commands = parser.add_subparsers(dest="command", required=True)
+    start_parser = commands.add_parser("start", help="create the Project and boot the fakes")
+    start_parser.add_argument("scenario", choices=sorted(SCENARIOS))
+    serve_parser = commands.add_parser("serve", help="(internal) the detached supervisor")
+    serve_parser.add_argument("scenario", choices=sorted(SCENARIOS))
+    stop_parser = commands.add_parser("stop", help="stop the fakes behind a Project folder")
+    for sub in (start_parser, serve_parser, stop_parser):
+        sub.add_argument("--project", type=Path, default=Path.cwd())
+    for sub in (start_parser, serve_parser):
+        sub.add_argument("--max-life", type=float, default=DEFAULT_MAX_LIFE)
+    args = parser.parse_args(argv)
+    project: Path = args.project.resolve()
+    if args.command == "start":
+        return start(args.scenario, project, args.max_life)
+    if args.command == "serve":
+        serve(args.scenario, project, state_dir(project), args.max_life)
+        return 0
+    return stop(project)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

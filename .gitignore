@@ -21,3 +21,4 @@ htmlcov/
 # Claude Code local settings
 .claude/settings.local.json
 .claude/worktrees/
+plugin/skills/*/evals/results/

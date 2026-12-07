@@ -292,18 +292,48 @@ def fake_internet() -> Iterator[FakeInternet]:
     yield from internet_module.serve()
 
 
-@pytest.fixture
-def fake_comfy_launcher(tmp_path: Path) -> Iterator[FakeComfy]:
-    root = tmp_path / "fake-comfy"
+def make_fake_comfy(folder: Path) -> FakeComfy:
+    """A fake ComfyUI on a free port, not started, with its root and launcher in `folder`."""
+    root = folder / "fake-comfy"
     root.mkdir()
     port = free_port()
     command = f'"{sys.executable}" "{comfy_module.__file__}" --port {port} --root "{root}"'
     launcher = write_script(
-        tmp_path / "launch-comfy",
+        folder / "launch-comfy",
         posix=f"#!/bin/sh\nexec {command}\n",
         windows=f"@echo off\r\n{command}\r\n",
     )
-    fake = FakeComfy(root=root, port=port, launcher=launcher)
+    return FakeComfy(root=root, port=port, launcher=launcher)
+
+
+def make_fake_nvidia_smi(bin_dir: Path, state: Path) -> FakeNvidiaSmi:
+    """A fake `nvidia-smi` in `bin_dir` (put it first on PATH) reporting an RTX 4090."""
+    script = nvidia_smi_module.__file__
+    write_script(
+        bin_dir / "nvidia-smi",
+        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{state}" "$@"\n',
+        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{state}" %*\r\n',
+    )
+    fake = FakeNvidiaSmi(bin_dir, state)
+    fake.set_gpus(RTX_4090)
+    return fake
+
+
+def make_fake_comfy_python(bin_dir: Path) -> FakePython:
+    """ComfyUI's Python for `COMFY_PYTHON`, written into `bin_dir`."""
+    state = bin_dir / "calls.json"
+    script = comfy_python_module.__file__
+    path = write_script(
+        bin_dir / "python",
+        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{state}" "$@"\n',
+        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{state}" %*\r\n',
+    )
+    return FakePython(path, state)
+
+
+@pytest.fixture
+def fake_comfy_launcher(tmp_path: Path) -> Iterator[FakeComfy]:
+    fake = make_fake_comfy(tmp_path)
     try:
         yield fake
     finally:
@@ -320,17 +350,8 @@ def fake_comfy(fake_comfy_launcher: FakeComfy) -> FakeComfy:
 def fake_nvidia_smi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeNvidiaSmi:
     bin_dir = tmp_path / "fake-bin"
     bin_dir.mkdir()
-    state = bin_dir / "nvidia-smi.json"
-    script = nvidia_smi_module.__file__
-    write_script(
-        bin_dir / "nvidia-smi",
-        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{state}" "$@"\n',
-        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{state}" %*\r\n',
-    )
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    fake = FakeNvidiaSmi(bin_dir, state)
-    fake.set_gpus(RTX_4090)
-    return fake
+    return make_fake_nvidia_smi(bin_dir, bin_dir / "nvidia-smi.json")
 
 
 @pytest.fixture
@@ -427,14 +448,7 @@ class FakePython:
 def fake_comfy_python(tmp_path: Path) -> FakePython:
     bin_dir = tmp_path / "fake-comfy-python"
     bin_dir.mkdir()
-    state = bin_dir / "calls.json"
-    script = comfy_python_module.__file__
-    path = write_script(
-        bin_dir / "python",
-        posix=f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{state}" "$@"\n',
-        windows=f'@echo off\r\n"{sys.executable}" "{script}" "{state}" %*\r\n',
-    )
-    return FakePython(path, state)
+    return make_fake_comfy_python(bin_dir)
 
 
 @pytest.fixture
