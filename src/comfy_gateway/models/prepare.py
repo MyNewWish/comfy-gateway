@@ -48,6 +48,7 @@ from comfy_gateway.fetcher import (
     token_for,
 )
 from comfy_gateway.manifest import Manifest
+from comfy_gateway.models import hub
 from comfy_gateway.models.catalog import Catalog, CatalogEntry, basename
 from comfy_gateway.models.hf import Gated, HuggingFace
 from comfy_gateway.models.resolve import (
@@ -60,7 +61,7 @@ from comfy_gateway.models.resolve import (
     rewrite,
 )
 from comfy_gateway.models.vram import rate_vram
-from comfy_gateway.output import ExitCode, Reporter, ask, gib
+from comfy_gateway.output import ExitCode, Reporter, ask, gib, progress_meter
 from comfy_gateway.values import as_int, as_str
 
 
@@ -552,6 +553,7 @@ class _Sites:
 
     def __init__(self, config: Config, hf: HuggingFace) -> None:
         self.hf = hf
+        self.config = config
         self.civitai_url = config.civitai_url
         civitai = config.secret("CIVITAI_TOKEN")
         self.tokens = {**hf.tokens, **({config.civitai_url: civitai} if civitai else {})}
@@ -580,7 +582,24 @@ class _Sites:
 def _fetch(item: _Missing, dest: Path, sites: _Sites, reporter: Reporter) -> Downloaded | ExitCode:
     filename = item.requirement.filename
     try:
-        return download(item.url, dest, sha256=item.sha256, size=item.size, tokens=sites.tokens)
+        if sites.config.downloader == "hf" and sites.hf.owns(item.url):
+            return hub.download(
+                item.url,
+                dest,
+                sha256=item.sha256,
+                endpoint=sites.hf.endpoint,
+                token=sites.hf.token,
+                staging=sites.config.data_dir / "downloads" / "hf",
+            )
+        return download(
+            item.url,
+            dest,
+            sha256=item.sha256,
+            size=item.size,
+            tokens=sites.tokens,
+            workers=sites.config.download_workers,
+            progress=progress_meter(filename),
+        )
     except HashMismatch as mismatch:
         reporter.item(
             "HASH_MISMATCH",

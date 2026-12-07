@@ -3,6 +3,7 @@
 `prepare_models(...)` is the models step of `cg setup` and `cg setup --from-manifest`.
 """
 
+from comfy_gateway.models import hub
 from comfy_gateway.models.catalog import Catalog, CatalogEntry, CatalogError
 from comfy_gateway.models.hf import Candidate, HuggingFace
 from comfy_gateway.models.prepare import DownloadPlan, Prepared, prepare_models
@@ -25,6 +26,7 @@ __all__ = [
     "Prepared",
     "Requirement",
     "bound_requirement",
+    "hub",
     "match",
     "prepare_models",
     "required_models",

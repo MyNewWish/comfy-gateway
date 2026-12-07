@@ -77,7 +77,7 @@ from comfy_gateway.jsonfile import write_json
 from comfy_gateway.levels import SKIP, Level, default_level
 from comfy_gateway.manifest import Manifest, ManifestError
 from comfy_gateway.mapping import MappingError
-from comfy_gateway.models import CatalogError, DownloadPlan, bound_requirement, prepare_models
+from comfy_gateway.models import CatalogError, DownloadPlan, bound_requirement, hub, prepare_models
 from comfy_gateway.nodes import install_packs, manifest_classes, packs_for, reload_nodes
 from comfy_gateway.output import ExitCode, Item, Reporter
 from comfy_gateway.restart import CannotRestart, can_restart
@@ -287,6 +287,23 @@ def _restart_once(
     return _Restart(needed=Item("RESTART_NEEDED", comfy.url, fields))
 
 
+def _setup_config(reporter: Reporter, downloader: str | None) -> Config | None:
+    """The Config with the run's downloader, or None after `NO_PROJECT`/`MISSING_DEPENDENCY`.
+
+    Choosing `hf` without `huggingface_hub` installed stops setup before any check
+    or download, with the command that installs it.
+    """
+    config = load_config(reporter)
+    if config is None:
+        return None
+    if downloader is not None:
+        config = replace(config, downloader=downloader)
+    if config.downloader == "hf" and not hub.available():
+        reporter.item("MISSING_DEPENDENCY", "huggingface_hub", install=hub.INSTALL)
+        return None
+    return config
+
+
 def setup_workflow(
     specs: Sequence[str],
     *,
@@ -301,6 +318,7 @@ def setup_workflow(
     check: bool = False,
     restart: bool = False,
     test_level: Level | None = None,
+    downloader: str | None = None,
 ) -> ExitCode:
     """Set up one or several Sources, or with `check` only report their blockers.
 
@@ -311,8 +329,9 @@ def setup_workflow(
     `DROPPED blockers=`. The exit code is 0 only when every Source is ready,
     installed untested or waits for a restart, else the first failure's code.
     `test_level` is the Test level of every Source; None uses `default_level`.
+    `downloader` (`--downloader`) overrides `CG_DOWNLOADER` for this run.
     """
-    config = load_config(reporter)
+    config = _setup_config(reporter, downloader)
     if config is None:
         return ExitCode.ERROR
     comfy = require_comfy(config, reporter)
@@ -726,13 +745,14 @@ def setup_from_manifest(
     stdin: TextIO | None = None,
     force: bool = False,
     restart: bool = False,
+    downloader: str | None = None,
 ) -> ExitCode:
     """Recreate the Node packs and models of one or every Workflow from its Manifest.
 
     ComfyUI restarts once for the new Node packs only with `restart` (`--restart`);
     otherwise, or when `cg` cannot restart it, `RESTART_NEEDED` closes the output.
     """
-    config = load_config(reporter)
+    config = _setup_config(reporter, downloader)
     if config is None:
         return ExitCode.ERROR
     comfy = require_comfy(config, reporter)

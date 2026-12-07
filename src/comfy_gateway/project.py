@@ -53,6 +53,12 @@ CG_DATA_DIR={data_dir}
 # CG_PORT=8100
 # COMFY_AUTOSTART=true
 
+# Model downloads: builtin (parallel ranged pieces) or hf (huggingface_hub for
+# files on Hugging Face; needs the extra comfy-gateway[hf]), and how many pieces
+# the built-in downloader fetches at once. `cg setup --downloader` overrides it.
+# CG_DOWNLOADER=builtin
+# CG_DOWNLOAD_WORKERS=16
+
 # Secrets, read only by the gateway's code (never from the shell environment).
 {secrets}"""
 

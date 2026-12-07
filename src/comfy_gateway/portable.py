@@ -21,7 +21,7 @@ from typing import Any, cast
 from comfy_gateway import host, net
 from comfy_gateway.fetcher import download
 from comfy_gateway.host import Gpu, unpack_archive
-from comfy_gateway.output import gib
+from comfy_gateway.output import gib, progress_meter
 
 RELEASE_REPO = "Comfy-Org/ComfyUI"
 FOLDER = "ComfyUI_windows_portable"
@@ -151,6 +151,7 @@ def install(offer: Offer) -> Path:
         offer.dest / offer.build.name,
         sha256=offer.build.sha256,
         size=offer.build.size,
+        progress=progress_meter(offer.build.name),
     ).path
     scratch = offer.dest / f".cg-unpack-{FOLDER}"
     shutil.rmtree(scratch, ignore_errors=True)

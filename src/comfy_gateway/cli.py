@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from comfy_gateway import __version__
+from comfy_gateway.config import DOWNLOADERS
 from comfy_gateway.doctor import run_doctor
 from comfy_gateway.gc_cmd import collect_garbage
 from comfy_gateway.levels import LEVELS
@@ -166,6 +167,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     setup.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for each test Job"
+    )
+    setup.add_argument(
+        "--downloader",
+        choices=DOWNLOADERS,
+        help="who downloads files hosted on Hugging Face: builtin (parallel ranged pieces) or "
+        "hf (huggingface_hub, the extra comfy-gateway[hf]); other hosts always use builtin. "
+        "Default: CG_DOWNLOADER, else builtin",
     )
 
     models = commands.add_parser(
@@ -368,6 +376,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 verify_existing=args.verify_existing,
                 force=args.force,
                 restart=args.restart,
+                downloader=args.downloader,
             )
             return reporter.finish(code)
         if not args.sources:
@@ -392,6 +401,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             check=args.check,
             restart=args.restart,
             test_level=args.test_level,
+            downloader=args.downloader,
         )
         return reporter.finish(code)
     if args.command == "models":

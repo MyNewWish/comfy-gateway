@@ -33,6 +33,9 @@ COMFY_PORTS = (8188, 8000, 8189, 8190, 8001, 8288)
 """ComfyUI's default, the Desktop app's, and the next ones launchers (or a second copy) pick."""
 DEFAULT_SERVE_HOST = "127.0.0.1"
 DEFAULT_SERVE_PORT = 8100
+DOWNLOADERS = ("builtin", "hf")
+"""`CG_DOWNLOADER`: the built-in Fetcher, or `huggingface_hub` for files on Hugging Face."""
+DEFAULT_DOWNLOAD_WORKERS = 16
 
 
 class ConfigError(Exception):
@@ -71,6 +74,12 @@ class Config:
     """`CG_CIVITAI_URL`: Civitai, the only site `CIVITAI_TOKEN` is sent to."""
     mcp_tools: str = "generic"
     """`MCP_TOOLS`: `generic` (list/describe/run tools) or `per_workflow` (a tool per Workflow)."""
+    downloader: str = "builtin"
+    """`CG_DOWNLOADER`: `builtin` (the Fetcher) or `hf` (`huggingface_hub` for Hugging Face files).
+
+    `cg setup --downloader` overrides it for one run."""
+    download_workers: int = DEFAULT_DOWNLOAD_WORKERS
+    """`CG_DOWNLOAD_WORKERS`: ranged pieces the built-in Fetcher downloads at once."""
 
     @classmethod
     def load(cls, project_dir: Path | None = None) -> Config:
@@ -110,6 +119,12 @@ class Config:
             raise ConfigError(f"MCP_TOOLS must be generic or per_workflow: {mcp_tools}")
         if serve_port is not None and not serve_port.isdigit():
             raise ConfigError(f"CG_PORT must be a port number: {serve_port}")
+        downloader = (get("CG_DOWNLOADER") or "builtin").lower()
+        if downloader not in DOWNLOADERS:
+            raise ConfigError(f"CG_DOWNLOADER must be builtin or hf: {downloader}")
+        workers = get("CG_DOWNLOAD_WORKERS") or str(DEFAULT_DOWNLOAD_WORKERS)
+        if not workers.isdigit() or int(workers) < 1:
+            raise ConfigError(f"CG_DOWNLOAD_WORKERS must be a positive number: {workers}")
         return cls(
             project_dir=project,
             data_dir=project / (get("CG_DATA_DIR") or DEFAULT_DATA_DIR),
@@ -139,6 +154,8 @@ class Config:
             pypi_url=url("CG_PYPI_URL", DEFAULT_PYPI_URL),
             civitai_url=url("CG_CIVITAI_URL", DEFAULT_CIVITAI_URL),
             mcp_tools=mcp_tools,
+            downloader=downloader,
+            download_workers=int(workers),
         )
 
     def secret(self, name: str) -> str | None:

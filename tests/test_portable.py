@@ -9,6 +9,7 @@ import pytest
 from comfy_gateway import portable
 from comfy_gateway.cli import main
 from comfy_gateway.config import parse_env
+from comfy_gateway.fetcher import PIECE_SIZE
 from comfy_gateway.output import ExitCode
 from fakes import installs
 from fakes.internet import FakeInternet, GithubRelease
@@ -208,7 +209,11 @@ def test_a_broken_download_resumes_where_it_stopped(
     doctor(project_dir, "--install-portable")
 
     fetches = [r for r in fake_internet.requests_to("/github/") if r.path.endswith(DEFAULT)]
-    assert [r.headers.get("Range") for r in fetches] == [None, f"bytes={len(archive) // 2}-"]
+    # The first request asks for the first piece; the archive is smaller, so it is one stream.
+    assert [r.headers.get("Range") for r in fetches] == [
+        f"bytes=0-{PIECE_SIZE - 1}",
+        f"bytes={len(archive) // 2}-",
+    ]
     assert (discovery / installs.PORTABLE_FOLDER / "ComfyUI" / "main.py").is_file()
 
 

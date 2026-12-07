@@ -43,6 +43,7 @@ The inventory (step 2) works with ComfyUI down; the check (step 4) needs it up.
 | blocker | what the user decides |
 | --- | --- |
 | `MISSING_SECRET HF_TOKEN url=` | Accept the licence at `url=` and add `HF_TOKEN=<token>` to `.env` in their editor. `MISSING_SECRET CIVITAI_TOKEN`: add `CIVITAI_TOKEN=<token>` (their Civitai API key). Tokens stay out of chat. |
+| `MISSING_DEPENDENCY huggingface_hub install=` | The Hugging Face downloader was chosen (`--downloader hf` or `CG_DOWNLOADER=hf`) but is not installed. Offer the `install=` command, or setup with `--downloader builtin`. |
 | `NEEDS_APPROVAL` | Yes or no per target, from its Trust report: **Approval**. |
 | `CONFIRM`, `PLAN`, `MISSING_MODEL`, `VRAM` | Show each model with its size, the total `bytes=`, `free=` and the `VRAM` rating. A yes to the downloads means `--yes` at step 5 (downloads only). |
 | `NO_SPACE`, `DISK total` | All picks' downloads against free disk (a shared model counts once). Free disk or drop a pick. |

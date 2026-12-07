@@ -26,6 +26,8 @@ Setup starts from what you want to make, a Task: `text2image`, `image2image`, `t
 5. **Restart.** `cg setup` never restarts ComfyUI on its own, because a restart kills queued prompts. When Node packs were installed it prints `RESTART_NEEDED` with the command to continue; add `--restart` for one restart after all installs (`--force` even while prompts are queued). If `cg` cannot restart this ComfyUI (`method=manual`: remote, or no ComfyUI-Manager and no `COMFY_LAUNCHER`; shown with or without `--restart`), restart it yourself and run that command.
 6. **Summary.** One line per pick: `READY`, `INSTALLED_UNTESTED` (served, marked untested; `cg test <id> --level quick` later), `RESTART_PENDING`, `FAILED reason=` or `DROPPED blockers=`. The exit code is 0 only when nothing failed or was dropped.
 
+Models download with the built-in downloader: large files come as 16 MB ranged pieces over `CG_DOWNLOAD_WORKERS` connections (default 16), resume after a break, and land only once their SHA-256 matches. To use Hugging Face's own downloader (`huggingface_hub`, with Xet) for files on Hugging Face, install the extra (`uv sync --extra hf`, or `comfy-gateway[hf]`) and pass `--downloader hf` or set `CG_DOWNLOADER=hf` in `.env` or the environment; the flag wins over the environment, which wins over `.env`. Files on other hosts always use the built-in downloader, and pickle files still go through quarantine and Approval.
+
 `cg setup --from-manifest` recreates the Workflows of a Project on another machine from their Manifests.
 
 ## Development
