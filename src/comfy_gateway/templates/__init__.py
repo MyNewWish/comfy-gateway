@@ -155,7 +155,16 @@ def _are_packs(value: Any) -> bool:
         entry = cast(dict[str, Any], pack)
         if not all(isinstance(entry.get(key), str) for key in ("repo", "commit")):
             return False
+        if "classes" in entry and not _are_names(entry["classes"]):
+            return False
     return True
+
+
+def _are_names(value: Any) -> bool:
+    """A list of non-empty strings."""
+    return isinstance(value, list) and all(
+        isinstance(name, str) and name.strip() for name in cast(list[Any], value)
+    )
 
 
 def predefined() -> list[PredefinedTemplate]:
