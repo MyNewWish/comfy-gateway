@@ -87,7 +87,9 @@ def fit(
     """The model fields of a row: `installed` when its Workflow is set up (`manifest` is its)."""
     sizes = [m.size for m in models]
     size = sum(s for s in sizes if s is not None)
-    vram = vram_fit(size, min_vram_gb(manifest) if manifest else None, machine.gpus)
+    vram = vram_fit(
+        [s for s in sizes if s], min_vram_gb(manifest) if manifest else None, machine.gpus
+    )
     fields = {
         **_state(models, installed, machine.folders),
         "size": str(size) if None not in sizes else "unknown",

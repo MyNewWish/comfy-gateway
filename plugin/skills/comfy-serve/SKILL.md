@@ -1,6 +1,6 @@
 ---
 name: comfy-serve
-description: Serve comfy-gateway Workflows to clients with its `cg` CLI. Use to start the OpenAI-compatible API and MCP server, connect Claude Code, Claude Desktop, Cursor or an OpenAI SDK script to it (configuration snippets), or use MCP over stdio.
+description: Serve comfy-gateway Workflows to clients with its `cg` CLI. Use to start, check or restart the OpenAI-compatible API and MCP server; connect Claude Code, Claude Desktop, Cursor or an OpenAI SDK script (configuration snippets, MCP over HTTP or stdio); expose the server on the network or behind an API key; give each Workflow its own MCP tool; or free disk space with `cg gc`.
 ---
 
 # comfy-serve
@@ -32,6 +32,10 @@ Every conversation, before any other `cg` command, run `cg version`. A Project p
 
 Other address: `cg serve --host <host> --port 8200`. Logs: the Data folder's `logs/gateway.log`, plus `job.log` in each Job folder.
 
+Confirm it is up by asking `GET <url>/v1/models` (for example `curl http://127.0.0.1:8100/v1/models`): one model per served Workflow, and `"untested": true` marks Workflows whose Test run has not passed; tell the user which. A 503 means ComfyUI is still starting; ask again shortly. With `auth=on` the route needs the key, which you never hold: a 401 already proves the server answers, and the user can repeat the request with their key.
+
+**Stop and restart**: `.env` and Mapping changes take effect only when the server starts again. If you started `cg serve` in the background, stop that process before running `cg serve` again; otherwise the old server keeps the port and the old settings. If the user runs it, ask them to stop and restart it.
+
 ## 3. Connect clients
 
 `cg serve --print-config` prints one `CONFIG <client> transport=http|stdio` item per snippet, for the same address (`--host`, `--port` as for serving). Add `--json` for a final JSON line with every snippet unquoted.
@@ -48,12 +52,16 @@ Show the snippet for the user's client. `claude mcp add` and config file edits c
 - `transport=http` needs `cg serve` running. With `auth=on`, the snippet refers to the key as the environment variable `GATEWAY_API_KEY`; the user sets it in the client's environment from their `.env` (relay `note=`). The key itself stays out of chat.
 - `transport=stdio` makes the client start `cg mcp --stdio` itself; nothing else needs to run. Result URLs in stdio replies work only while `cg serve` runs too; result paths always work.
 
+`claude-code` and `cursor` get both snippets: pick `stdio` unless the user will keep `cg serve` running anyway or the client runs on another machine (then `http`, with the server's reachable address as `--host`). `claude-desktop` and `openai-sdk` get one snippet each.
+
+Claude Desktop: `claude_desktop_config.json` lives in %APPDATA%\Claude\ on Windows and ~/Library/Application Support/Claude/ on macOS; the user restarts Claude Desktop after editing it. The snippet's `command` is `uv`, and a client started from the desktop often lacks the shell's PATH, so the server fails to start. The fix: the absolute path to `uv` as `command` (the output of `where uv` on Windows, `which uv` on macOS).
+
 ## 4. What clients see
 
 - MCP: generic tools `list_workflows`, `describe_workflow` (Param schema and `prompt_guide`), `run_workflow` (waits up to `wait_s`, else returns a job id), `get_job`, `cancel_job`; each `prompt_guide` is also an MCP prompt. With few Workflows, `MCP_TOOLS=per_workflow` in `.env` gives one typed tool per Workflow instead.
 - OpenAI API: `/v1/models`, `/v1/images/generations`, `/v1/images/edits`, `/v1/audio/speech`, `/v1/videos`, and `/v1/chat/completions` for text-output Workflows. Workflow Params go as extra body fields.
 
-`.env` and Mapping changes take effect when the server restarts: stop it and run `cg serve` again.
+`.env` changes such as `MCP_TOOLS` need a restart (see **Stop and restart** in step 2).
 
 ## Disk
 

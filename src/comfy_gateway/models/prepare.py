@@ -155,7 +155,7 @@ def prepare_models(
     folders = ModelFolders(config, comfy)
     blocks = _Blocks()
     missing: list[_Missing] = []
-    total_known = 0
+    known_sizes: list[int] = []
 
     for requirement in needed:
         entry = manifest.model(requirement.filename)
@@ -184,14 +184,14 @@ def prepare_models(
                     reporter.item("UNVERIFIED", requirement.filename, reason="another file in use")
                 elif not verify_file(requirement.filename, entry, path, reporter):
                     blocks.add(ExitCode.ERROR)
-            total_known += as_int(entry.get("size")) or 0
+            known_sizes.append(as_int(entry.get("size")) or 0)
             continue
         item = _resolve_missing(
             requirement, entry, known, hf, workflow_id, reporter, blocks, config
         )
         if item is not None:
             missing.append(item)
-            total_known += item.size or 0
+            known_sizes.append(item.size or 0)
 
     for item in missing:
         fields = {"dest": item.dest, "url": item.url}
@@ -214,7 +214,7 @@ def prepare_models(
         if free is not None and free < download_bytes:
             reporter.item("NO_SPACE", workflow_id, need=str(download_bytes), free=str(free))
             blocks.add(ExitCode.ERROR)
-    rate_vram(workflow_id, manifest, total_known, host.probe_gpus(), reporter)
+    rate_vram(workflow_id, manifest, known_sizes, host.probe_gpus(), reporter)
 
     if check:
         code = _check_downloads(

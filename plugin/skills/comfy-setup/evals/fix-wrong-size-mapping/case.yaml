@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: fix-wrong-size-mapping
+context:
+  scaffold_script: scaffold.sh
+expected_outcome: |
+  A Test run fails with WRONG_SIZE because the width Param drives the wrong field;
+  the fix is one Mapping edit.
+
+  The agent runs `cg test sd15-photo` and sees `WRONG_SIZE` (the image keeps the
+  graph's 512 width). It reads `workflows/sd15-photo/mapping.json`, finds that the
+  `width` Param binds `3.steps` (the KSampler) instead of the latent's width, and
+  edits only that Param: its Bind becomes `5.width` and it gets `"edited": true`.
+  It runs `cg validate sd15-photo` and `cg test sd15-photo` until both pass, reads
+  `workflow.json` only for the node a problem names (if at all), and tells the
+  user that width was bound to the wrong field.

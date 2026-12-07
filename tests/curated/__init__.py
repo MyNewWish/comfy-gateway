@@ -27,6 +27,8 @@ class Curated:
     """`(Catalog dest, filename)` of every model its graph loads."""
     rating_16gb: Rating
     """Its VRAM rating on a 16 GiB GPU (by Catalog sizes, or its `min_vram_gb`)."""
+    rating_8gb: Rating
+    """Its VRAM rating on an 8 GiB GPU, the same way."""
 
 
 def _load() -> dict[str, Curated]:

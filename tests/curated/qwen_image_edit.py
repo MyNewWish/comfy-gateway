@@ -11,5 +11,6 @@ TEMPLATE = Curated(
         ("text_encoders", "qwen_2.5_vl_7b_fp8_scaled.safetensors"),
         ("vae", "qwen_image_vae.safetensors"),
     ),
-    rating_16gb="insufficient",
+    rating_16gb="tight",
+    rating_8gb="insufficient",
 )
