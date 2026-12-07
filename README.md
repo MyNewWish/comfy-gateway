@@ -54,3 +54,16 @@ Every `cg` command prints one line per item: an upper-case code, a subject and o
 ### Test fakes
 
 `tests/fakes/` holds the fakes every slice tests against, loaded as pytest fixtures (`fake_comfy`, `fake_comfy_launcher`, `fake_internet`, `fake_nvidia_smi`, `project_dir`). `project_dir` sets `CG_COMFY_PORTS` and `CG_DISCOVERY_ROOTS` so no test reaches a real ComfyUI; `tests/fakes/installs.py` lays out portable, Desktop-app and venv installs under a discovery root. The fake ComfyUI replays responses in `tests/fakes/recorded/`; refresh them from a real ComfyUI with `uv run python tests/fakes/record_comfy.py http://127.0.0.1:8188`.
+
+### Skill test cases (behavioural evals)
+
+Each skill has test cases under `plugin/skills/<skill>/evals/<case>/` in the layout `claude plugin eval` reads: `prompt.md` (run settings, then the user's prompt), `case.yaml` (expected outcome, scaffold script) and `graders/` (one checked behaviour per file). A case's `scaffold.sh` turns the run's folder into a Project folder whose `.env` points at the fakes above, started outside pytest by `tests/fakes/scaffold.py start <scenario>`; they stop when the run's folder is deleted. Nothing reaches your real ComfyUI or the internet. Run them from a skill folder (needs this checkout's `.venv`, so `uv sync` first):
+
+```sh
+cd plugin/skills/comfy-setup
+claude plugin eval . --allow-tools Bash --scaffold --runs 1    # add --case <name> for one case
+```
+
+On Windows the harness runs scaffold scripts with the first `bash` on PATH; put Git Bash first (`$env:PATH = "C:\Program Files\Git\bin;$env:PATH"`), since WSL's `bash.exe` cannot read Windows paths.
+
+Each case runs with and without the skill. These are real, billed model runs on your Claude account, so they are opt-in and not part of `uv run pytest` (which only tests the scaffold, in `tests/test_eval_scaffold.py`). Results go to `evals/results/` (git-ignored).

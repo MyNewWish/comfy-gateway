@@ -17,7 +17,7 @@ import hashlib
 import io
 import threading
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -549,7 +549,7 @@ def _stop(server: _Server) -> None:
     server.loop.close()
 
 
-def serve() -> Iterator[FakeInternet]:
+def serve() -> Generator[FakeInternet, None, None]:
     """Run a FakeInternet for the duration of the generator (used by the pytest fixture)."""
     net = FakeInternet()
     server, port = _start(build_app(net))
