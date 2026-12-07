@@ -1,0 +1,12 @@
+{
+  "title": "FLUX.3 Klein text to image",
+  "description": "Text-to-image with FLUX.3 Klein (distilled, int8, 15 steps) and a Qwen3-VL 4B text encoder; follows long, detailed captions. Licence: FLUX Kommunity License (gated download: accept it on Hugging Face and set HF_TOKEN).",
+  "tasks": ["text2image"],
+  "label": "balanced",
+  "pick_if": "you want a newer open model that follows long, detailed captions in 16 GB, and can write the full caption yourself",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph family flux3, mode generate @ 28440a8",
+    "comfyui_template": "image_flux3_klein_distilled_t2i"
+  }
+}

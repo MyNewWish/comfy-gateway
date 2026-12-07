@@ -1,0 +1,13 @@
+{
+  "title": "MiniMax H3 Image text to image",
+  "description": "Large, detailed pictures (4 to 16 MP) that follow long prompts closely, with MiniMax H3 Image (int8), distilled to 6 steps with no CFG, one picture per run. Licence: MiniMax-H3-Image Community License (excludes the EU, the UK, South Korea and the USA).",
+  "tasks": ["text2image"],
+  "label": "best_quality",
+  "pick_if": "you want the most detailed, largest pictures with the best prompt following, posters and text included, and can wait longer",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph family h3image, mode generate, at defaults (4 MP, 6 steps) @ 28440a8",
+    "comfyui_template": "image_minimax_h3_image_t2i"
+  },
+  "manifest": {"min_vram_gb": 20}
+}
