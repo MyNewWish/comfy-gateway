@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Any, cast
 
@@ -41,8 +42,9 @@ class PredefinedTemplate:
     def _json(self, filename: str) -> dict[str, Any]:
         return cast(dict[str, Any], json.loads((self.path / filename).read_text(encoding="utf-8")))
 
+    @cached_property
     def _info(self) -> dict[str, Any]:
-        """`template.json`, checked; raises TemplateError."""
+        """`template.json`, read and checked once; raises TemplateError."""
         try:
             info = self._json("template.json")
         except (OSError, ValueError) as error:
@@ -52,7 +54,7 @@ class PredefinedTemplate:
 
     def check(self) -> None:
         """Raise TemplateError when `template.json` does not fit its schema."""
-        self._info()
+        self._info  # noqa: B018 (reading it checks it)
 
     @property
     def spec(self) -> str:
@@ -73,39 +75,39 @@ class PredefinedTemplate:
 
     @property
     def title(self) -> str:
-        return str(self._info().get("title", self.name))
+        return str(self._info.get("title", self.name))
 
     @property
     def description(self) -> str:
-        return str(self._info().get("description", ""))
+        return str(self._info.get("description", ""))
 
     @property
     def tasks(self) -> list[str]:
         """The Tasks this Template serves (one Template can serve several)."""
-        return [str(task) for task in self._info().get("tasks", [])]
+        return [str(task) for task in self._info.get("tasks", [])]
 
     @property
     def label(self) -> str:
         """`fast`, `balanced` or `best_quality`, relative to the other Templates of its Task."""
-        return str(self._info().get("label", ""))
+        return str(self._info.get("label", ""))
 
     @property
     def pick_if(self) -> str:
-        return str(self._info().get("pick_if", ""))
+        return str(self._info.get("pick_if", ""))
 
     @property
     def version(self) -> str:
-        return str(self._info().get("version", ""))
+        return str(self._info.get("version", ""))
 
     @property
     def provenance(self) -> dict[str, str]:
         """`comfyui_template`, and `iv_studio` for one ported from iv-studio (PROVENANCE_KEYS)."""
-        return cast(dict[str, str], self._info().get("provenance", {}))
+        return cast(dict[str, str], self._info.get("provenance", {}))
 
     @property
     def manifest_seed(self) -> dict[str, Any]:
         """`min_vram_gb` and `node_packs` for the Manifest of a Workflow set up from it."""
-        return cast(dict[str, Any], self._info().get("manifest", {}))
+        return cast(dict[str, Any], self._info.get("manifest", {}))
 
     @property
     def fixtures(self) -> list[Path]:
@@ -114,32 +116,33 @@ class PredefinedTemplate:
 
 
 def _check_info(info: dict[str, Any]) -> None:
-    provenance: Any = info.get("provenance")
-    if not isinstance(provenance, dict):
-        raise TemplateError("template.json: provenance must be an object")
+    provenance = _object_of(info, "provenance", PROVENANCE_KEYS, required=True)
     if "comfyui_template" not in provenance:
         raise TemplateError("template.json: provenance.comfyui_template is missing")
-    for key, value in cast(dict[str, Any], provenance).items():
-        if key not in PROVENANCE_KEYS:
-            raise TemplateError(
-                f"template.json: provenance.{key} is not one of {', '.join(PROVENANCE_KEYS)}"
-            )
+    for key, value in provenance.items():
         if not isinstance(value, str) or not value.strip():
             raise TemplateError(f"template.json: provenance.{key} must be text")
-    seed: Any = info.get("manifest", {})
-    if not isinstance(seed, dict):
-        raise TemplateError("template.json: manifest must be an object")
-    for key, value in cast(dict[str, Any], seed).items():
-        if key not in MANIFEST_SEED_KEYS:
-            raise TemplateError(
-                f"template.json: manifest.{key} is not one of {', '.join(MANIFEST_SEED_KEYS)}"
-            )
+    for key, value in _object_of(info, "manifest", MANIFEST_SEED_KEYS).items():
         if key == "min_vram_gb" and not _is_positive(value):
             raise TemplateError("template.json: manifest.min_vram_gb must be a positive number")
         if key == "node_packs" and not _are_packs(value):
             raise TemplateError(
                 "template.json: manifest.node_packs must be a list of {repo, commit, classes?}"
             )
+
+
+def _object_of(
+    info: dict[str, Any], name: str, known: tuple[str, ...], *, required: bool = False
+) -> dict[str, Any]:
+    """`info[name]`, an object with only `known` keys ({} when absent and not required)."""
+    value: Any = info.get(name) if required else info.get(name, {})
+    if not isinstance(value, dict):
+        raise TemplateError(f"template.json: {name} must be an object")
+    found = cast(dict[str, Any], value)
+    for key in found:
+        if key not in known:
+            raise TemplateError(f"template.json: {name}.{key} is not one of {', '.join(known)}")
+    return found
 
 
 def _is_positive(value: Any) -> bool:
