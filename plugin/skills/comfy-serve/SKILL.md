@@ -26,6 +26,7 @@ Every conversation, before any other `cg` command, run `cg version`. A Project p
 `cg serve` serves every valid Workflow as an OpenAI-compatible API under `/v1` and as an MCP server (streamable HTTP) under `/mcp`, at `CG_HOST:CG_PORT` (default `127.0.0.1:8100`). It runs until stopped, so start it as a background process, or let the user run `serve.bat` / `serve.sh` from the Project folder.
 
 - `SERVING <url> auth=on|off`: up. The server answers 503 until ComfyUI is reachable.
+- `UI <url>/ui`: a test page in the browser to try each served Workflow (a form from its Params, sample inputs pre-filled, the result shown inline). Give the user this URL. With `auth=on` the page asks for the key once.
 - exit 4 `REFUSED <host>`: a non-local bind needs a key. The user either adds `GATEWAY_API_KEY=<key>` to `.env` in their editor, or binds locally with `cg serve --host 127.0.0.1`.
 - exit 7 `COMFY_DOWN`: no ComfyUI location is saved; run the comfy-setup skill's `cg doctor` step.
 - exit 1 `NO_PROJECT`: run from the Project folder, or pass `--project <dir>`.

@@ -21,7 +21,7 @@ from comfy_gateway import host, mapping
 from comfy_gateway.comfy_client import ComfyClient, ComfyUnavailable, State, health
 from comfy_gateway.config import NO_COMFY_URL, Config, is_local_url
 from comfy_gateway.jobs import Jobs
-from comfy_gateway.mapping import Mapping, MappingError
+from comfy_gateway.mapping import Mapping, MappingError, Param
 from comfy_gateway.workflows import WorkflowFolder, list_workflows
 
 log = logging.getLogger("comfy_gateway.server")
@@ -30,6 +30,9 @@ COMFY_CONSOLE_LOG = "comfyui.log"
 LAUNCH_WAIT_S = 360.0
 """How long a launched ComfyUI may take to answer before an error is logged."""
 POLL_S = 0.5
+MEDIA_HINT = "a local path (under the allowed input folders), an http(s) URL, a data: URL or base64"
+JSON_TYPES = {"string": "string", "int": "integer", "number": "number", "bool": "boolean"}
+"""JSON schema types of the non-media Param types; media Params are strings."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,33 @@ class ServedWorkflow:
         """Names of Params of these types, `image` before `image_1`, `image_2`, ..."""
         names = [n for n, p in self.mapping.params.items() if p.type in kinds]
         return sorted(names, key=_natural)
+
+    def describe(self) -> dict[str, Any]:
+        """Id, kind, untested, the Params as JSON schema, outputs and `prompt_guide`.
+
+        What MCP's `describe_workflow` and `GET /v1/models/{model}` return.
+        """
+        return {
+            "id": self.id,
+            "kind": self.mapping.kind,
+            "untested": self.untested,
+            "params": self.params_schema(),
+            "outputs": [{"name": o.name, "type": o.type} for o in self.mapping.outputs],
+            "prompt_guide": self.mapping.prompt_guide,
+        }
+
+    def params_schema(self) -> dict[str, Any]:
+        """The Params as a JSON schema object; media Params carry `x-param-type`."""
+        properties: dict[str, Any] = {}
+        required: list[str] = []
+        for name, param in self.mapping.params.items():
+            properties[name] = _param_schema(param)
+            if param.required and param.default is None and param.from_ is None:
+                required.append(name)
+        schema: dict[str, Any] = {"type": "object", "properties": properties}
+        if required:
+            schema["required"] = required
+        return schema
 
 
 class Gateway:
@@ -176,6 +206,33 @@ def file_path(config: Config, relative: str) -> Path | None:
     if not path.is_relative_to(base) or not path.is_file():
         return None
     return path
+
+
+def _param_schema(param: Param) -> dict[str, Any]:
+    out: dict[str, Any] = {"type": JSON_TYPES.get(param.type, "string")}
+    notes: list[str] = []
+    if param.description:
+        notes.append(param.description)
+    if param.type not in JSON_TYPES:
+        out["x-param-type"] = param.type
+        notes.append(f"{param.type}: {MEDIA_HINT}")
+    if param.default == "random":
+        notes.append("omit for a random value")
+    elif param.default is not None:
+        out["default"] = param.default
+    if param.min is not None:
+        out["minimum"] = param.min
+    if param.max is not None:
+        out["maximum"] = param.max
+    if param.multiple_of is not None:
+        out["multipleOf"] = param.multiple_of
+    if param.enum is not None:
+        out["enum"] = param.enum
+    if param.from_ is not None:
+        notes.append(f"derived from {param.from_} when omitted")
+    if notes:
+        out["description"] = "; ".join(notes)
+    return out
 
 
 def _natural(name: str) -> tuple[str, int]:

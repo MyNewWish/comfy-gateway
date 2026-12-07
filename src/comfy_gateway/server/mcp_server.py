@@ -34,7 +34,6 @@ from starlette.requests import Request
 from comfy_gateway import __version__
 from comfy_gateway.comfy_client import ComfyRejected, ComfyUnavailable
 from comfy_gateway.jobs import Job, JobError, Progress
-from comfy_gateway.mapping import Param
 from comfy_gateway.server.gateway import Gateway, ServedWorkflow
 
 log = logging.getLogger("comfy_gateway.server.mcp")
@@ -53,8 +52,6 @@ INSTRUCTIONS = (
     "back as a job_id: poll it with get_job. Results are local paths and URLs; pass "
     "return_image: true to get images inline."
 )
-MEDIA_HINT = "a local path (under the allowed input folders), an http(s) URL, a data: URL or base64"
-JSON_TYPES = {"string": "string", "int": "integer", "number": "number", "bool": "boolean"}
 
 
 class ToolFailure(Exception):
@@ -105,7 +102,7 @@ class _Tools:
                 if params.name == "list_workflows":
                     return _result(self._list_workflows())
                 if params.name == "describe_workflow":
-                    return _result(_describe(self._workflow(_text(args, "workflow"))))
+                    return _result(self._workflow(_text(args, "workflow")).describe())
                 if params.name == "run_workflow":
                     workflow = self._workflow(_text(args, "workflow"))
                     given: Any = args.get("params") or {}
@@ -359,7 +356,7 @@ JOB_TOOLS = [
 
 
 def _workflow_tool(workflow: ServedWorkflow) -> types.Tool:
-    schema = _params_schema(workflow)
+    schema = workflow.params_schema()
     schema["properties"].update(RUN_OPTIONS)
     guide = workflow.mapping.prompt_guide
     description = f"Run the {workflow.id} Workflow ({workflow.mapping.kind})."
@@ -368,56 +365,6 @@ def _workflow_tool(workflow: ServedWorkflow) -> types.Tool:
     if guide:
         description += f" Prompt guide: {guide}"
     return types.Tool(name=workflow.id, description=description, input_schema=schema)
-
-
-def _describe(workflow: ServedWorkflow) -> dict[str, Any]:
-    return {
-        "id": workflow.id,
-        "kind": workflow.mapping.kind,
-        "untested": workflow.untested,
-        "params": _params_schema(workflow),
-        "outputs": [{"name": o.name, "type": o.type} for o in workflow.mapping.outputs],
-        "prompt_guide": workflow.mapping.prompt_guide,
-    }
-
-
-def _params_schema(workflow: ServedWorkflow) -> dict[str, Any]:
-    properties: dict[str, Any] = {}
-    required: list[str] = []
-    for name, param in workflow.mapping.params.items():
-        properties[name] = _param_schema(param)
-        if param.required and param.default is None and param.from_ is None:
-            required.append(name)
-    schema: dict[str, Any] = {"type": "object", "properties": properties}
-    if required:
-        schema["required"] = required
-    return schema
-
-
-def _param_schema(param: Param) -> dict[str, Any]:
-    out: dict[str, Any] = {"type": JSON_TYPES.get(param.type, "string")}
-    notes: list[str] = []
-    if param.description:
-        notes.append(param.description)
-    if param.type not in JSON_TYPES:
-        notes.append(f"{param.type}: {MEDIA_HINT}")
-    if param.default == "random":
-        notes.append("omit for a random value")
-    elif param.default is not None:
-        out["default"] = param.default
-    if param.min is not None:
-        out["minimum"] = param.min
-    if param.max is not None:
-        out["maximum"] = param.max
-    if param.multiple_of is not None:
-        out["multipleOf"] = param.multiple_of
-    if param.enum is not None:
-        out["enum"] = param.enum
-    if param.from_ is not None:
-        notes.append(f"derived from {param.from_} when omitted")
-    if notes:
-        out["description"] = "; ".join(notes)
-    return out
 
 
 # -- helpers --------------------------------------------------------------------------

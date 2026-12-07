@@ -30,6 +30,12 @@ Models download with the built-in downloader: large files come as 16 MB ranged p
 
 `cg setup --from-manifest` recreates the Workflows of a Project on another machine from their Manifests.
 
+## Test page
+
+`cg serve` also serves a test page at `/ui` (it prints `UI http://127.0.0.1:8100/ui` after `SERVING`). Pick a served Workflow and the page builds a form from its Params (defaults, limits, enums), with the bundled Fixtures pre-filled for required image, mask and audio inputs. Run sends one Job through the same OpenAI route a client would use for the Workflow's outputs (images, videos, speech or chat completions) and shows the outputs inline with the seed used and the time taken. With `GATEWAY_API_KEY` set, the page asks for the key once and keeps it for the browser tab only.
+
+The page reads `GET /v1/models/{model}`, which adds the Workflow's Params (as JSON schema; media Params carry `x-param-type`), `outputs` and `prompt_guide` to the OpenAI model object. Image, video and chat responses also carry the resolved `seed`, and speech an `X-Seed` header.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs a suitable Python (3.10+).

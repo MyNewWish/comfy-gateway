@@ -7,9 +7,10 @@ which then guards every route. Logs go to stderr and to the rotating
 and a ComfyUI the gateway launched writes its console to `logs/comfyui.log`.
 
 Items: `REFUSED <host> detail=...` (exit 4), `COMFY_DOWN` when COMFY_URL is not
-set (exit 7), `NO_PROJECT` (exit 1), else `SERVING <url> auth=on|off` before the
-server runs until interrupted. With `print_config`, the `CONFIG` client snippets
-of `client_config` instead, and nothing is started.
+set (exit 7), `NO_PROJECT` (exit 1), else `SERVING <url> auth=on|off` and
+`UI <url>/ui` (the test page) before the server runs until interrupted. With
+`print_config`, the `CONFIG` client snippets of `client_config` instead, and
+nothing is started.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import uvicorn
 
 from comfy_gateway.commands import load_config, require_comfy
 from comfy_gateway.output import ExitCode, Reporter
-from comfy_gateway.server.app import create_app
+from comfy_gateway.server.app import UI_PATH, create_app
 from comfy_gateway.server.client_config import print_client_config
 from comfy_gateway.server.gateway import Gateway
 
@@ -67,6 +68,7 @@ def serve(
         gateway.start()
         shown = f"[{host}]" if ":" in host else host
         reporter.item("SERVING", f"http://{shown}:{port}", auth="on" if key else "off")
+        reporter.item("UI", f"http://{shown}:{port}{UI_PATH}")
         sys.stdout.flush()
         uvicorn.run(create_app(gateway), host=host, port=port, log_config=None)
     finally:
