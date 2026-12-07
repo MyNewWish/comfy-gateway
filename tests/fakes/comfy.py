@@ -220,6 +220,21 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
                 status=400,
             )
         prompt_id = body.get("prompt_id") or str(uuid.uuid4())
+        if not _canonical_uuid(prompt_id):
+            # What ComfyUI 0.47 replies (recorded from a real one).
+            return web.json_response(
+                {
+                    "error": {
+                        "type": "invalid_prompt_id",
+                        "message": "prompt_id must be a valid UUID",
+                        "details": "prompt_id must be a UUID string in canonical lowercase "
+                        "hyphenated form; omit it to let the server generate one",
+                        "extra_info": {},
+                    },
+                    "node_errors": {},
+                },
+                status=400,
+            )
         item = {
             "prompt_id": prompt_id,
             "number": state.counter,
@@ -412,6 +427,13 @@ def _custom_nodes(folder: Path) -> dict[str, Any]:
                         "output_node": False,
                     }
     return classes
+
+
+def _canonical_uuid(value: Any) -> bool:
+    try:
+        return isinstance(value, str) and str(uuid.UUID(value)) == value
+    except ValueError:
+        return False
 
 
 def _output_classes(info: dict[str, Any]) -> set[str]:
