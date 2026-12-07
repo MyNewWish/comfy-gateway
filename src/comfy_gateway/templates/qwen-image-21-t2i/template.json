@@ -1,0 +1,12 @@
+{
+  "title": "Qwen-Image 2.1 text to image",
+  "description": "Text-to-image with Qwen-Image 2.1 (int8) and its Qwen3-VL 8B text encoder, 25 steps; strongest at text inside pictures (posters, slides, labels, charts) and native up to 2048x2048. Licence: Apache-2.0.",
+  "tasks": ["text2image"],
+  "label": "balanced",
+  "pick_if": "the picture must carry legible text (signs, posters, packaging, UI, charts) or follow a long, detailed description, and you can wait for 25 steps",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph family qwen21, mode generate @ 28440a8",
+    "comfyui_template": "image_qwen_image_2_1_t2i"
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "id": "flux2-klein-9b-t2i",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "4.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "10.width",
+          "title": "Empty Latent"
+        },
+        {
+          "to": "9.width",
+          "title": "Scheduler"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "10.height",
+          "title": "Empty Latent"
+        },
+        {
+          "to": "9.height",
+          "title": "Scheduler"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "7.noise_seed",
+          "title": "Noise"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 4,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "9.steps",
+          "title": "Scheduler"
+        }
+      ]
+    },
+    "batch_size": {
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "binds": [
+        {
+          "to": "10.batch_size",
+          "title": "Empty Latent"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "13",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Write flowing prose, not a keyword list: FLUX.2 Klein has no prompt upsampling, so the prompt must carry every detail, and it pays most attention to what comes first. Aim for 30 to 80 words (up to about 120 for busy scenes), every sentence describing something visible, in this order: the subject first (who or what, count, clothing, materials), the action or pose, the setting (place, time of day, foreground and background), the lighting (where it comes from, soft or hard, the shadows it makes; it matters most for quality), the composition (shot size, camera height and angle, where the subject sits), and one clear style or medium. You may end with \"Style: <style>. Mood: <mood>.\" For exact colours tie a hex code to one object (\"a ceramic mug in color #0047AB\"). Put words to show in quotes, early in the prompt, one to four words each, with their place, size, font style and colour; rendered text can still come out distorted. There is no negative prompt: say what is there instead of what is not (\"an empty street\", not \"no people\"; \"sharp focus throughout\", not \"no blur\"), and avoid \"no\", \"without\" and \"don't\", tag soup like \"4k, masterpiece\", and mixed styles. 4 steps is the intended setting for this distilled model.",
+  "test": {
+    "overrides": {
+      "prompt": "A red fox stands in a snowy birch forest at dawn, soft pink light from the left catching its fur. Medium shot at eye level, shallow depth of field. Style: wildlife photograph."
+    }
+  }
+}
