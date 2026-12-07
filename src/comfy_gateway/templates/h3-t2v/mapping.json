@@ -1,0 +1,112 @@
+{
+  "id": "h3-t2v",
+  "kind": "video",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "102.prompt",
+          "title": "Text to video"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 864,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "102.width",
+          "title": "Text to video"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 480,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "102.height",
+          "title": "Text to video"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 15,
+      "description": "seconds at 24 fps",
+      "binds": []
+    },
+    "frames": {
+      "type": "int",
+      "min": 22,
+      "max": 362,
+      "from": "duration",
+      "transform": [
+        {
+          "mul": 24
+        },
+        {
+          "round_to": "17k+5"
+        }
+      ],
+      "binds": [
+        {
+          "to": "102.length",
+          "title": "Text to video"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "11.noise_seed",
+          "title": "Noise"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 8,
+      "min": 1,
+      "max": 50,
+      "description": "8 by default; 4 is a quicker draft",
+      "binds": [
+        {
+          "to": "13.steps",
+          "title": "Scheduler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "43",
+      "type": "video",
+      "name": "video"
+    }
+  ],
+  "prompt_guide": "H3 reads a structured prompt. Write three labelled fields, each on its own line: `integrated_multimodal_description:` the whole shot in plain English, present tense: visual style, place, the people (clothes, not faces), camera framing and movement, the action in order, and any spoken lines; `overall_soundscape:` what is heard (ambience, footsteps, effects); `non_diegetic_music:` the score, or N/A for none. Dialogue: `(S1) says: <d>[English] The line.</d>`, one speaker label per person. Keep one clear action per shot and say where things are in the frame. Never write \"no X\": H3 tends to show X. H3 likes adding signs and captions, so add \"There is no writing anywhere in the picture\" unless text is wanted. There is no negative prompt. Width and height are multiples of 32 (default 864x480, 0.4 MP); the clip runs at 24 fps and its length snaps to H3's 17k+5 frame grid (5 s = 124 frames).",
+  "test": {
+    "overrides": {
+      "prompt": "integrated_multimodal_description: A candle flame flickers on a wooden table in a dark room, static close-up. There is no writing anywhere in the picture.\noverall_soundscape: the soft crackle of the wick.\nnon_diegetic_music: N/A",
+      "width": 448,
+      "height": 256,
+      "duration": 1,
+      "steps": 4
+    }
+  }
+}
