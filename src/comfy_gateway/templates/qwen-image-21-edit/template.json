@@ -1,0 +1,12 @@
+{
+  "title": "Qwen-Image 2.1 edit (up to three references)",
+  "description": "Instruction-based image editing with Qwen-Image 2.1 (int8) and its Qwen3-VL 8B text encoder, 25 steps: edits the first reference picture, taking content from up to two more; the result keeps the first picture's shape at about 1 MP. Strongest at text inside pictures. Licence: Apache-2.0.",
+  "tasks": ["image2image"],
+  "label": "balanced",
+  "pick_if": "you want to edit a picture from an instruction with up to three references, especially to change or add legible text, and you can wait for 25 steps",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph family qwen21, mode edit @ 28440a8",
+    "comfyui_template": "image_qwen_image_2_1_image_edit"
+  }
+}
