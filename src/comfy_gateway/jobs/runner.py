@@ -232,7 +232,7 @@ class Jobs:
             folder=(root or self.config.outputs_dir / day) / job_id,
             params=values,
             seed=_seed(loaded, values),
-            prompt_id=str(uuid.uuid4()),  # ComfyUI 0.47+ accepts only a UUID
+            prompt_id=str(uuid.uuid4()),  # ComfyUI 0.47 accepts only a canonical UUID
             inputs=inputs,
             submitted_at=time.time(),
         )
