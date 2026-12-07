@@ -11,9 +11,10 @@ Run every `cg` command from the Project folder, prefixed with `uv run`. Before a
 
 Setup is one conversation, not a retry loop: ask everything up front, check every pick at once, present every blocker once, install, then relay one summary.
 
-## Before you start: Project folder and ComfyUI
+## Before you start: Project folder, gateway version and ComfyUI
 
 - No Project folder: ask for the folder and, optionally, a Data folder for big media: `cg init <dir> --data-dir <path>`. Exit 0 ends in `OK <dir>` (relay any `WARN pin`); exit 3 `MISSING_UV`: the user runs its `install=` command, then retry.
+- **Gateway version, every conversation, before any other `cg` command.** A Project pins comfy-gateway to the commit that created it, and this skill needs `skill_api=1` or higher. Run `cg version`. Go on when its `VERSION` line shows `skill_api=` 1 or more. When it's lower, or the command fails (older `cg` has no `version` command), that `cg` lists fewer Templates and rejects options this skill uses. Update it without asking: from the Project folder run `uvx --refresh --from git+https://github.com/MyNewWish/comfy-gateway cg update`, then tell the user the old and new pin from its `UPDATED` line (Workflows, Mappings, Manifests and `.env` are kept), and run `cg version` again. `UP_TO_DATE` while still too old: the plugin is newer than the pushed gateway; relay it. `VENDORED`: relay `detail=`. `UPDATE_FAILED`: relay `detail=`; a running `cg serve` can lock the Project's files on Windows, so ask the user to stop it, then retry once.
 - `cg doctor` (add `--rediscover` after ComfyUI moved). Exit 0: relay `COMFY up|busy url=`, the `GPU` line and any `WARN gpu`. Exit 7 (down or `NOT_FOUND comfyui`): for `OFFER portable` (Windows) show `asset`, `size_gb`, `dest`, `free_gb`, `sha256` and ask; on yes `cg doctor --install-portable` (or `--dest <dir>`), then `cg doctor` again. For `INSTALL_HINT comfyui` relay it. Otherwise the user starts ComfyUI, then `cg doctor --rediscover`.
 - `REMOTE <url>`: ComfyUI is on another machine; installs, downloads and restarts are disabled. Relay `note=` whenever a later step needs one of them.
 

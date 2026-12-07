@@ -84,7 +84,7 @@ class Config:
     @classmethod
     def load(cls, project_dir: Path | None = None) -> Config:
         """Load the Project folder at `project_dir`, `CG_PROJECT_DIR`, or above the cwd."""
-        project = (project_dir or _find_project_dir()).resolve()
+        project = (project_dir or find_project_dir()).resolve()
         env_path = project / ENV_FILE
         if not env_path.is_file():
             raise ConfigError(f"no {ENV_FILE} in {project}; create a Project folder with `cg init`")
@@ -215,7 +215,7 @@ def is_local_url(url: str) -> bool:
     return host in ("localhost", "::1", "0.0.0.0") or host.startswith("127.")
 
 
-def _find_project_dir() -> Path:
+def find_project_dir() -> Path:
     named = os.environ.get("CG_PROJECT_DIR", "").strip()
     if named:
         return Path(named)

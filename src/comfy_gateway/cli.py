@@ -24,6 +24,7 @@ from comfy_gateway.templates_cmd import list_templates
 from comfy_gateway.testrun_cmd import test_workflow
 from comfy_gateway.trust_cmd import approve, inspect_nodes
 from comfy_gateway.validate_cmd import validate_workflows
+from comfy_gateway.version_cmd import show_version, update_project
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -322,6 +323,29 @@ def _build_parser() -> argparse.ArgumentParser:
         help="also list the Templates rated insufficient for this machine's VRAM",
     )
 
+    commands.add_parser(
+        "version",
+        parents=[common],
+        help="print this gateway's version, commit and skill_api",
+        description="Print one VERSION line: the gateway's version, git commit and skill_api, "
+        "the number the comfy-setup and comfy-serve skills check before they start.",
+    )
+
+    update = commands.add_parser(
+        "update",
+        parents=[common],
+        help="pin the Project folder to the comfy-gateway code running this command",
+        description="Pin the Project folder's comfy-gateway to the code running this command "
+        "and sync it with `uv add`. Run the latest code through uvx: `uvx --refresh --from "
+        "git+https://github.com/MyNewWish/comfy-gateway cg update`. Workflows, Mappings, "
+        "Manifests and .env are not touched.",
+    )
+    update.add_argument(
+        "--project",
+        type=Path,
+        help="the Project folder (default: CG_PROJECT_DIR, or the folder with .env above the cwd)",
+    )
+
     gc = commands.add_parser(
         "gc",
         parents=[common],
@@ -438,6 +462,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return reporter.finish(mcp_stdio(args.project, reporter=reporter))
     if args.command == "templates":
         return reporter.finish(list_templates(args.task, show_all=args.all, reporter=reporter))
+    if args.command == "version":
+        return reporter.finish(show_version(reporter))
+    if args.command == "update":
+        return reporter.finish(update_project(args.project, reporter))
     if args.command == "gc":
         return reporter.finish(
             collect_garbage(args.older_than, dry_run=args.dry_run, reporter=reporter)
