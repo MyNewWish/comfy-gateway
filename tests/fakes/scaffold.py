@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -123,9 +124,63 @@ def compare_templates(fakes: Fakes) -> None:
     fakes.cg("setup", str(source), "--test", "standard")
 
 
+def mapping_fix(fakes: Fakes) -> None:
+    """The installed Custom Workflow `sd15-photo` whose Mapping binds `width` to the
+    KSampler's `steps` instead of the latent's `width`, so `cg test sd15-photo` fails
+    with `WRONG_SIZE` (the graph keeps its own 512) and `cg validate` names the Bind
+    (`OUT_OF_RANGE` for `3.steps`).
+    """
+    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
+    source = fakes.state / "sd15-photo.json"
+    shutil.copyfile(FIXTURE_WORKFLOWS / "txt2img.json", source)
+    fakes.cg("setup", str(source), "--test", "quick")
+    mapping_file = fakes.project / "workflows" / "sd15-photo" / "mapping.json"
+    mapping = json.loads(mapping_file.read_text(encoding="utf-8"))
+    mapping["params"]["width"]["binds"] = [{"to": "3.steps", "title": "KSampler"}]
+    mapping_file.write_text(json.dumps(mapping, indent=2), encoding="utf-8")
+
+
+PENDING_PACK = "https://github.com/fancy/ComfyUI-Fancy"
+PENDING_PACK_NODES = """\
+class FancyUpscaler:
+    CATEGORY = "image"
+
+
+NODE_CLASS_MAPPINGS = {"FancyUpscaler": FancyUpscaler}
+"""
+
+
+def pending_restart(fakes: Fakes) -> None:
+    """The user's `fancy.json` (txt2img plus a `FancyUpscaler` node) in the Project
+    folder, set up without `--restart`: its Node pack was approved and installed, so
+    setup ended with `RESTART_NEEDED ... method=cg` and the pick `RESTART_PENDING fancy`.
+    ComfyUI has not loaded the pack, so running that setup again ends the same way.
+    """
+    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
+    commit = "c" * 40
+    fakes.internet.github_repo(
+        "fancy", "ComfyUI-Fancy", commit, {"__init__.py": PENDING_PACK_NODES}
+    )
+    fakes.internet.manager_nodes(PENDING_PACK, ["FancyUpscaler"])
+    graph = json.loads((FIXTURE_WORKFLOWS / "txt2img.json").read_text(encoding="utf-8"))
+    graph["20"] = {"class_type": "FancyUpscaler", "inputs": {"image": ["8", 0]}}
+    graph["9"]["inputs"]["images"] = ["20", 0]
+    (fakes.project / "fancy.json").write_text(json.dumps(graph, indent=2), encoding="utf-8")
+    # Not at a terminal, the first setup stops for the Approval after writing the Manifest.
+    first = _run(["uv", "run", "--offline", "cg", "setup", "fancy.json"], cwd=fakes.project)
+    if "NEEDS_APPROVAL fancy/ComfyUI-Fancy" not in first.stdout:
+        raise ScaffoldError(f"cg setup fancy.json did not ask for Approval:\n{first.stdout}")
+    fakes.cg("approve", f"fancy/ComfyUI-Fancy@{commit}")
+    out = fakes.cg("setup", "fancy.json")
+    if "RESTART_PENDING fancy " not in out:
+        raise ScaffoldError(f"cg setup fancy.json did not end RESTART_PENDING:\n{out}")
+
+
 SCENARIOS: dict[str, Callable[[Fakes], None]] = {
     "empty": empty,
     "compare-templates": compare_templates,
+    "mapping-fix": mapping_fix,
+    "pending-restart": pending_restart,
 }
 
 
