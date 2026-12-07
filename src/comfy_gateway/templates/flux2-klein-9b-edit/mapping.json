@@ -1,0 +1,119 @@
+{
+  "id": "flux2-klein-9b-edit",
+  "kind": "image_edit",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "4.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "image_1": {
+      "type": "image",
+      "required": true,
+      "description": "\"image 1\" in the prompt: the picture being changed; scaled to 1 MP, it sets the result's size and aspect ratio",
+      "binds": [
+        {
+          "to": "20.image",
+          "title": "Image 1"
+        }
+      ]
+    },
+    "image_2": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 2\" in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "25.image",
+          "title": "Image 2"
+        }
+      ]
+    },
+    "image_3": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 3\" in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "30.image",
+          "title": "Image 3"
+        }
+      ]
+    },
+    "image_4": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 4\" in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "35.image",
+          "title": "Image 4"
+        }
+      ]
+    },
+    "image_5": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 5\" in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "40.image",
+          "title": "Image 5"
+        }
+      ]
+    },
+    "image_6": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 6\" in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "45.image",
+          "title": "Image 6"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "7.noise_seed",
+          "title": "Noise"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 4,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "9.steps",
+          "title": "Scheduler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "13",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Write the edit as flowing prose, not a keyword list: FLUX.2 Klein has no prompt upsampling, so the prompt must carry every detail, and it pays most attention to what comes first. Name the pictures by their order: \"image 1\" is image_1, \"image 2\" is image_2, and so on. BFL documents up to 4 references for Klein; with more, results get less reliable. image 1 is the picture being changed and sets the size of the result (scaled to 1 MP, keeping its aspect ratio). Give every other picture a role: identity, outfit, pose, background, style or product. Say exactly what changes, then say what stays (\"keeping the face, pose, clothing and lighting exactly the same\"). One clear change per edit works best; for a big transformation, describe the finished result rather than a list of steps. To keep a style while changing content, say so (\"maintain the photographic style and colour grading\"). Lighting has the biggest effect on quality: say where the light comes from and whether it is soft or hard. For words in the picture, put the full new wording in quotes, early in the prompt, one to four words each, and say to keep the original font, size and colour; rendered text can still come out distorted. There is no negative prompt: say what is there instead of what is not (\"an empty street\", not \"no people\"), and avoid \"no\", \"without\" and \"don't\", vague wording like \"make it better\", tag soup and mixed styles. 4 steps is the intended setting for this distilled model.",
+  "test": {
+    "overrides": {
+      "prompt": "Paint the grey box in image 1 with the red and yellow vertical stripes from image 2, keeping its shape, size and place, the blue sky and the green field exactly the same. Soft daylight from above, flat illustration style."
+    }
+  }
+}
