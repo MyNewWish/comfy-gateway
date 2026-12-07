@@ -1,0 +1,211 @@
+{
+  "id": "h3-ref2v",
+  "kind": "video",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "304.prompt",
+          "title": "Reference to video"
+        }
+      ]
+    },
+    "image_1": {
+      "type": "image",
+      "required": true,
+      "description": "<Picture 1> in the prompt: the first reference picture",
+      "binds": [
+        {
+          "to": "311.image",
+          "title": "Reference 1"
+        }
+      ]
+    },
+    "image_2": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 2> in the prompt (optional)",
+      "binds": [
+        {
+          "to": "312.image",
+          "title": "Reference 2"
+        }
+      ]
+    },
+    "image_3": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 3> in the prompt (optional)",
+      "binds": [
+        {
+          "to": "313.image",
+          "title": "Reference 3"
+        }
+      ]
+    },
+    "image_4": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 4> in the prompt (optional)",
+      "binds": [
+        {
+          "to": "314.image",
+          "title": "Reference 4"
+        }
+      ]
+    },
+    "image_5": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 5> in the prompt (optional)",
+      "binds": [
+        {
+          "to": "315.image",
+          "title": "Reference 5"
+        }
+      ]
+    },
+    "image_6": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 6> in the prompt (optional)",
+      "binds": [
+        {
+          "to": "316.image",
+          "title": "Reference 6"
+        }
+      ]
+    },
+    "image_7": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 7> in the prompt (optional)",
+      "binds": [
+        {
+          "to": "317.image",
+          "title": "Reference 7"
+        }
+      ]
+    },
+    "image_8": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 8> in the prompt (optional)",
+      "binds": [
+        {
+          "to": "318.image",
+          "title": "Reference 8"
+        }
+      ]
+    },
+    "image_9": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 9> in the prompt (optional)",
+      "binds": [
+        {
+          "to": "319.image",
+          "title": "Reference 9"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 864,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "304.width",
+          "title": "Reference to video"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 480,
+      "min": 256,
+      "max": 1920,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "304.height",
+          "title": "Reference to video"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 15,
+      "description": "seconds at 24 fps",
+      "binds": []
+    },
+    "frames": {
+      "type": "int",
+      "min": 22,
+      "max": 362,
+      "from": "duration",
+      "transform": [
+        {
+          "mul": 24
+        },
+        {
+          "round_to": "17k+5"
+        }
+      ],
+      "binds": [
+        {
+          "to": "304.length",
+          "title": "Reference to video"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "11.noise_seed",
+          "title": "Noise"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 8,
+      "min": 1,
+      "max": 50,
+      "description": "8 by default; 4 is a quicker draft",
+      "binds": [
+        {
+          "to": "13.steps",
+          "title": "Scheduler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "43",
+      "type": "video",
+      "name": "video"
+    }
+  ],
+  "prompt_guide": "H3 reference mode keeps people and things consistent from up to 9 reference pictures. The pictures are image_1 .. image_9 in order; the prompt calls them <Picture 1> .. <Picture 9> (image_1 is <Picture 1>). Write six labelled fields, each on its own line: `subject_definitions:` what each picture is, naming every person or thing <Subject N> (\"<Subject 1> is the woman in <Picture 1>.\"); `summary:` one line on the clip and what it keeps from the references; `retention_analysis:` per picture, what it keeps (\"<Picture 1>: identity - keep this face and hair exactly; the place follows the description.\"); `detailed_description:` the shot, starting with [Shot 1], in plain English, present tense: visual style, place, clothes, camera framing and movement, the action in order and any spoken lines, calling each subject <Subject N>; `overall_soundscape:` what is heard (ambience, footsteps, effects); `non_diegetic_music:` the score, or N/A for none. Every <Subject N> in the description must be defined in subject_definitions. Keep the person (face, hair, outfit), not the picture's setting: keeping a person-picture's place makes H3 rebuild that place instead of a new scene, so describe the place yourself. Dialogue: `<Subject 1> (S1) says: <d>[English] The line.</d>`, one speaker label per person. Never describe a referenced face, and never write \"no X\": H3 tends to show X. H3 likes adding signs and captions, so add \"There is no writing anywhere in the picture\" unless text is wanted. There is no negative prompt. Width and height are multiples of 32 (default 864x480, 0.4 MP); the clip runs at 24 fps and its length snaps to H3's 17k+5 frame grid (5 s = 124 frames). References are used at up to 2048 px on the short side and never upscaled, so large pictures make every step slower.",
+  "test": {
+    "overrides": {
+      "prompt": "subject_definitions: <Subject 1> is the red ball from <Picture 1>. <Subject 2> is the blue box from <Picture 2>.\nsummary: The red ball rolls past the blue box; both keep their colour and shape.\nretention_analysis: <Picture 1>: object - keep the ball's colour and shape. <Picture 2>: object - keep the box's colour and shape; the place follows the description.\ndetailed_description: [Shot 1] Realistic footage, static wide shot of a wooden floor in a sunny room. <Subject 1> rolls slowly from left to right past <Subject 2>, which stands still in the centre. There is no writing anywhere in the picture.\noverall_soundscape: the soft rumble of the ball rolling on the wooden floor.\nnon_diegetic_music: N/A",
+      "width": 448,
+      "height": 256,
+      "duration": 1,
+      "steps": 4
+    }
+  }
+}
