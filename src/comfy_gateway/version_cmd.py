@@ -91,7 +91,7 @@ def _read_toml(path: Path) -> dict[str, Any]:
     import tomli  # pyright: ignore[reportMissingImports]
 
     loaded: object = tomli.loads(text)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-    return cast("dict[str, Any]", loaded)
+    return cast("dict[str, Any]", loaded)  # pyright: ignore[reportUnnecessaryCast]
 
 
 def _same(a: str, b: str) -> bool:
