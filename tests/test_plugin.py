@@ -135,3 +135,13 @@ def test_the_serve_skill_gets_client_snippets_from_the_cli() -> None:
 
     assert any(argv[:1] == ["serve"] and "--print-config" in argv for argv in commands)
     assert any(argv[:2] == ["mcp", "--stdio"] for argv in commands)
+
+
+def test_the_serve_skill_names_both_transports_and_when_to_pick_each() -> None:
+    text = skill_text("comfy-serve")
+    connect = text[text.index("## 3. Connect clients") :]
+    connect = connect[: connect.find("\n## ", 1)]
+
+    assert "`transport=http`" in connect
+    assert "`transport=stdio`" in connect
+    assert re.search(r"[Pp]ick\s+`?stdio`?", connect)
