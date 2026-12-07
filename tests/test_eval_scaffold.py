@@ -132,3 +132,48 @@ def test_the_fakes_stop_when_the_project_folder_is_removed(tmp_path: Path) -> No
         time.sleep(0.2)
     assert not answers(f"{comfy_url}/system_stats")
     scaffold("stop", tmp_path, "--project", str(project))
+
+
+def started(tmp_path_factory: pytest.TempPathFactory, scenario: str) -> Iterator[Path]:
+    project = tmp_path_factory.mktemp("eval-run")
+    result = scaffold("start", project, scenario)
+    assert result.returncode == 0, result.stderr
+    try:
+        yield project
+    finally:
+        scaffold("stop", project)
+
+
+@pytest.fixture(scope="module")
+def connect_claude_desktop(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    yield from started(tmp_path_factory, "connect-claude-desktop")
+
+
+@pytest.fixture(scope="module")
+def serve_on_network(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    yield from started(tmp_path_factory, "serve-on-network")
+
+
+def test_connect_claude_desktop_has_a_valid_workflow_and_a_claude_desktop_snippet(
+    connect_claude_desktop: Path,
+) -> None:
+    validated = cg(connect_claude_desktop, "validate")
+    assert validated.returncode == 0, validated.stdout + validated.stderr
+    assert lines(validated.stdout, "OK")
+
+    result = cg(connect_claude_desktop, "serve", "--print-config")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    [desktop] = lines(result.stdout, "CONFIG claude-desktop")
+    assert "file=" in desktop
+    assert "json=" in desktop
+
+
+def test_serve_on_network_refuses_a_non_local_bind_without_a_key(serve_on_network: Path) -> None:
+    validated = cg(serve_on_network, "validate")
+    assert validated.returncode == 0, validated.stdout + validated.stderr
+
+    result = cg(serve_on_network, "serve", "--host", "0.0.0.0")
+
+    assert result.returncode == 4, result.stdout + result.stderr
+    assert lines(result.stdout, "REFUSED")
