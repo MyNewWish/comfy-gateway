@@ -1,0 +1,92 @@
+{
+  "id": "flux3-klein-t2i",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "4.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "6.width",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "6.height",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "7.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 15,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "7.steps",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "batch_size": {
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "binds": [
+        {
+          "to": "6.batch_size",
+          "title": "Empty Latent"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "9",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Write the full caption yourself: FLUX.3 Klein was trained on long scene captions and gives generic pictures from short, keyword-style prompts (there is no prompt upsampler here). One paragraph of plain English prose, about 100 to 350 words. Open with the medium and style (with no style in mind, a real photograph: \"Close-up photograph of ...\"), then the scene, lighting and camera, then each subject with concrete colours, materials and states, placed relative to the frame (\"in the left third\"). Keep the background to shapes and colours, about a sixth of the caption. Resolve every detail into one plan: no alternatives, no quality words like \"masterpiece\", no closing mood sentence. Put any words to render in double quotes, short, with their typography, colour and placement. There is no negative prompt (the distilled model runs at CFG 1): describe what is there (\"a bare white wall\") rather than what is not. Do not name the aspect ratio or resolution; width and height are multiples of 16. 15 steps is the intended setting.",
+  "test": {
+    "overrides": {
+      "prompt": "Studio photograph of a single red apple on a worn oak table. Soft white light from a large window on the left falls across the apple, leaving a gentle shadow to its right. The apple sits in the centre of the frame with a short brown stem and one green leaf, its skin glossy with a few small pale freckles. Behind it is a plain light grey wall.",
+      "steps": 8
+    }
+  }
+}
