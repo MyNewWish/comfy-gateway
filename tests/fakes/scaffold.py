@@ -49,6 +49,7 @@ TESTS_DIR = Path(__file__).resolve().parent.parent
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
+from comfy_gateway import models  # noqa: E402
 from comfy_gateway.config import COMFY_PORTS, save_settings  # noqa: E402
 from fakes import internet as internet_module  # noqa: E402
 from fakes.internet import FakeInternet  # noqa: E402
@@ -176,6 +177,46 @@ def pending_restart(fakes: Fakes) -> None:
         raise ScaffoldError(f"cg setup fancy.json did not end RESTART_PENDING:\n{out}")
 
 
+GATED_TEMPLATE = "flux2-klein-9b-t2i"
+
+
+def gated_template(fakes: Fakes) -> None:
+    """The Predefined Template `flux2-klein-9b-t2i` with its gated model on the fake
+    Hugging Face behind its licence, its other models in ComfyUI, and no `HF_TOKEN`:
+    `cg setup template:flux2-klein-9b-t2i --check` prints `MISSING_SECRET HF_TOKEN`.
+    """
+    from curated import CURATED
+
+    catalog = json.loads((Path(models.__file__).parent / "catalog.json").read_text("utf-8"))
+    gated = {e["filename"]: e for e in catalog["models"] if e.get("gated")}
+    for folder, filename in CURATED[GATED_TEMPLATE].models:
+        entry = gated.get(filename)
+        if entry is None:
+            fakes.comfy.add_model(folder, filename)
+            continue
+        repo, path = entry["url"].removeprefix("https://huggingface.co/").split("/resolve/")
+        fakes.internet.hf_file(repo, path.split("/", 1)[1], bytes(range(256)) * 64, gated=True)
+
+
+FANCY_REPO = "https://github.com/fancy/ComfyUI-Fancy"
+FANCY_NODES = 'NODE_CLASS_MAPPINGS = {"FancyUpscaler": object}\n'
+
+
+def node_pack_approval(fakes: Fakes) -> None:
+    """The user's `fancy-upscale.json` in the Project folder: txt2img plus a
+    `FancyUpscaler` node that only the Node pack `fancy/ComfyUI-Fancy` (on the fake
+    GitHub and Manager DB) provides. Its checkpoint is in ComfyUI, so
+    `cg setup fancy-upscale.json --check` stops only at `NEEDS_APPROVAL`.
+    """
+    fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
+    fakes.internet.github_repo("fancy", "ComfyUI-Fancy", "c" * 40, {"__init__.py": FANCY_NODES})
+    fakes.internet.manager_nodes(FANCY_REPO, ["FancyUpscaler"], title="ComfyUI Fancy")
+    graph = json.loads((FIXTURE_WORKFLOWS / "txt2img.json").read_text("utf-8"))
+    graph["20"] = {"class_type": "FancyUpscaler", "inputs": {"image": ["8", 0]}}
+    graph["9"]["inputs"]["images"] = ["20", 0]
+    (fakes.project / "fancy-upscale.json").write_text(json.dumps(graph, indent=2), "utf-8")
+
+
 def _one_valid_workflow(fakes: Fakes) -> None:
     """Install and measure one text2image Workflow, `sd15-photo`, so `cg validate` passes."""
     fakes.comfy.add_model("checkpoints", "v1-5-pruned-emaonly.safetensors")
@@ -203,6 +244,8 @@ SCENARIOS: dict[str, Callable[[Fakes], None]] = {
     "compare-templates": compare_templates,
     "mapping-fix": mapping_fix,
     "pending-restart": pending_restart,
+    "gated-template": gated_template,
+    "node-pack-approval": node_pack_approval,
     "connect-claude-desktop": connect_claude_desktop,
     "serve-on-network": serve_on_network,
 }
