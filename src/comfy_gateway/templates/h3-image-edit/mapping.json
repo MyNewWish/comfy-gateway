@@ -1,0 +1,230 @@
+{
+  "id": "h3-image-edit",
+  "kind": "image_edit",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "5.prompt",
+          "title": "H3 Image Conditioning"
+        }
+      ]
+    },
+    "image_1": {
+      "type": "image",
+      "required": true,
+      "description": "<Picture 1> in the prompt; scaled to 4 MP, it sets the result's size and aspect ratio",
+      "binds": [
+        {
+          "to": "10.image",
+          "title": "Image 1"
+        }
+      ]
+    },
+    "image_2": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 2> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "12.image",
+          "title": "Image 2"
+        }
+      ]
+    },
+    "image_3": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 3> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "14.image",
+          "title": "Image 3"
+        }
+      ]
+    },
+    "image_4": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 4> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "16.image",
+          "title": "Image 4"
+        }
+      ]
+    },
+    "image_5": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 5> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "18.image",
+          "title": "Image 5"
+        }
+      ]
+    },
+    "image_6": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 6> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "20.image",
+          "title": "Image 6"
+        }
+      ]
+    },
+    "image_7": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 7> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "22.image",
+          "title": "Image 7"
+        }
+      ]
+    },
+    "image_8": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 8> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "24.image",
+          "title": "Image 8"
+        }
+      ]
+    },
+    "image_9": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 9> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "26.image",
+          "title": "Image 9"
+        }
+      ]
+    },
+    "image_10": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 10> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "28.image",
+          "title": "Image 10"
+        }
+      ]
+    },
+    "image_11": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 11> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "30.image",
+          "title": "Image 11"
+        }
+      ]
+    },
+    "image_12": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 12> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "32.image",
+          "title": "Image 12"
+        }
+      ]
+    },
+    "image_13": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 13> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "34.image",
+          "title": "Image 13"
+        }
+      ]
+    },
+    "image_14": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 14> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "36.image",
+          "title": "Image 14"
+        }
+      ]
+    },
+    "image_15": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 15> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "38.image",
+          "title": "Image 15"
+        }
+      ]
+    },
+    "image_16": {
+      "type": "image",
+      "required": false,
+      "description": "<Picture 16> in the prompt; leave out if unused",
+      "binds": [
+        {
+          "to": "40.image",
+          "title": "Image 16"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "7.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 6,
+      "min": 1,
+      "max": 20,
+      "binds": [
+        {
+          "to": "7.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "9",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Write the edit as one paragraph of plain English that narrates the finished picture, never a command (\"The former location is filled by continuous tabletop\", not \"remove the cup\"). Name the inputs <Picture 1>, <Picture 2>, ... in the order given (image_1 is <Picture 1>, image_2 is <Picture 2>); name each one separately, never a range like \"<Picture 1-3>\". First define what you use as <Subject N>, grounded in what is visible (\"The red cup at the left of <Picture 1> is <Subject 1>.\"); a picture that only lends a property (a colour, a style) is defined as that property. Then start the overview with \"The target image\" and state the main result. Give every Subject its relationship: \"<Subject N> is fully preserved.\" as its own sentence, or which aspects stay and which change. Then describe only the changed or new content (shape, material, contact, light, layout) and what fills a removed area. Put every word that should appear in the picture in quotes, exactly as written, and say that no other lettering is added. There is no negative prompt: state exclusions as plain facts. The result takes the aspect ratio of <Picture 1>, scaled to 4 MP. 6 steps is the intended setting.",
+  "test": {
+    "overrides": {
+      "prompt": "<Subject 1> is the grey box in <Picture 1>. The target image shows <Picture 1> with <Subject 1> painted in the red and yellow stripes of <Picture 2>. The blue sky and the green field are fully preserved. The image contains no text, letters or numbers.",
+      "steps": 4
+    }
+  }
+}
