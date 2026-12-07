@@ -1,0 +1,12 @@
+{
+  "title": "FLUX.2 Klein 9B text to image",
+  "description": "4-step text-to-image with FLUX.2 Klein 9B (distilled, fp8): more detail and better prompt following than the 4B, for about twice the memory. Licence: FLUX Non-Commercial License (non-commercial use only; the model download is gated and needs HF_TOKEN with the licence accepted at https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8).",
+  "tasks": ["text2image"],
+  "label": "fast",
+  "pick_if": "you want FLUX.2 Klein's 4-step speed with more detail than the 4B, and your use is non-commercial",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph family flux2, mode generate, defaults (4 steps, cfg 1, euler, Flux2Scheduler, ConditioningZeroOut negative), no LoRAs @ 28440a8",
+    "comfyui_template": "image_flux2_text_to_image_9b"
+  }
+}
