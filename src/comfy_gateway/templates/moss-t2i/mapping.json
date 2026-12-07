@@ -1,0 +1,104 @@
+{
+  "id": "moss-t2i",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "4.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "negative_prompt": {
+      "type": "string",
+      "default": "worst quality, bad anatomy, watermark, jpeg artifact",
+      "binds": [
+        {
+          "to": "5.text",
+          "title": "Negative Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "6.width",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "6.height",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "7.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 25,
+      "min": 1,
+      "max": 60,
+      "binds": [
+        {
+          "to": "7.steps",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "batch_size": {
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "binds": [
+        {
+          "to": "6.batch_size",
+          "title": "Empty Latent"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "9",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "MOSS-Image reads long natural-language prompts well (up to 4K tokens); write in English. Keep everything the user asked for (subjects, counts, medium, style, exact wording), then fill the gaps with concrete visible choices: subject and action, appearance, setting, camera and framing, lighting, materials, palette and mood. Write cohesive prose and put spatial relations in words (left, behind, in the lower corner); a dense scene may take several paragraphs. You may open with \"best quality, masterpiece.\" but add no other quality words. It renders text well: quote every visible word exactly, in its own language, and say where the text sits, its size, font style and colour; put real line breaks inside the quotes to control them. For posters or menus write the real copy, never placeholders. It uses real CFG, so negative_prompt is applied: keep the default tags and add only a few short tags for real risks (e.g. \"extra fingers, blurry face\" for a close portrait, \"text, lettering\" for a picture with no words); never put anything wanted in it. 25 steps is the intended setting.",
+  "test": {
+    "overrides": {
+      "prompt": "best quality, masterpiece. A small bookshop at night seen from a wet cobbled street, warm window light, a sign above the window reads \"THE LAST CHAPTER\"",
+      "width": 512,
+      "height": 512,
+      "steps": 12
+    }
+  }
+}
