@@ -2,7 +2,7 @@
 
 Problem codes: MISSING_NODE, TITLE_CHANGED, UNKNOWN_NODE_CLASS, MISSING_FIELD,
 TYPE_MISMATCH, OUT_OF_RANGE, BAD_ENUM, BAD_TRANSFORM, UNBOUND, MISSING_OUTPUT,
-UNKNOWN_PARAM.
+UNKNOWN_PARAM, PRUNES_OUTPUT, PRUNES_BIND.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from comfy_gateway.mapping.nodedefs import (
     node_title,
     nodes,
 )
+from comfy_gateway.mapping.resolve import prune
 from comfy_gateway.mapping.schema import MEDIA_TYPES, RANDOM, Mapping, Param, Problem
 from comfy_gateway.mapping.transforms import check_step
 
@@ -46,6 +47,7 @@ def validate(graph: Graph, mapping: Mapping, node_defs: NodeDefs) -> list[Proble
             problems.append(Problem("UNBOUND", "has no binds and drives no other param", name))
 
     problems += _check_outputs(graph, mapping, node_defs)
+    problems += _check_pruning(graph, mapping, node_defs)
     for name in mapping.test_overrides:
         if name not in mapping.params:
             problems.append(Problem("UNKNOWN_PARAM", f"test override {name} is not a param"))
@@ -156,6 +158,33 @@ def _check_against_field(name: str, to: str, param: Param, spec: FieldSpec) -> l
             if spec.max is not None and value > spec.max:
                 detail = f"{label} {value} is above ComfyUI's maximum {spec.max} for {to}"
                 problems.append(Problem("OUT_OF_RANGE", detail, name, to))
+    return problems
+
+
+def _check_pruning(graph: Graph, mapping: Mapping, defs: NodeDefs) -> list[Problem]:
+    """PRUNES_OUTPUT / PRUNES_BIND: leaving out an optional media Param would remove an
+    output node, or a node another Param writes to."""
+    advice = "make it required, or link its loader only to optional inputs"
+    problems: list[Problem] = []
+    for name, param in mapping.params.items():
+        if param.type not in MEDIA_TYPES or param.required:
+            continue
+        kept = prune(graph, mapping, [name], defs)
+        lost = sorted({o.node for o in mapping.outputs if o.node in graph and o.node not in kept})
+        if lost:
+            detail = f"optional, but leaving it out removes output node {', '.join(lost)}: {advice}"
+            problems.append(Problem("PRUNES_OUTPUT", detail, name))
+        own = {bind.node for bind in param.binds}
+        cut = {
+            other: sorted({b.node for b in p.binds} & (set(graph) - set(kept) - own))
+            for other, p in mapping.params.items()
+            if other != name
+        }
+        cut = {other: nodes for other, nodes in cut.items() if nodes}
+        if cut:
+            which = "; ".join(f"node {', '.join(n)} of {other}" for other, n in cut.items())
+            detail = f"optional, but leaving it out removes {which}: {advice}"
+            problems.append(Problem("PRUNES_BIND", detail, name))
     return problems
 
 

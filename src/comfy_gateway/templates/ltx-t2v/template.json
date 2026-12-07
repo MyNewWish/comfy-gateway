@@ -2,7 +2,10 @@
   "title": "LTX-2.5 text to video (with sound)",
   "description": "Text to video with synchronised audio, LTX-2.5 22B distilled (int8), 8 steps in one stage at 24 fps. Hugging Face licence acceptance needed (HF_TOKEN).",
   "tasks": ["text2video"],
-  "label": "balanced",
-  "pick_if": "you want video with synchronised sound from a prompt and have a Hugging Face token",
-  "version": "1"
+  "label": "fast",
+  "pick_if": "you want video with synchronised sound from a prompt in one distilled 8-step pass, trading some quality against H3, and have a Hugging Face token",
+  "version": "1",
+  "provenance": {
+    "comfyui_template": "video_ltx2_5_t2v"
+  }
 }

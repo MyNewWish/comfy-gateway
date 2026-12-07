@@ -92,6 +92,22 @@ class Manifest:
         """Record what the Workflow was set up from, with a Predefined Template's `version`."""
         self.data["source"] = {"spec": spec, **({"version": version} if version else {})}
 
+    def apply_template_seed(self, seed: dict[str, Any]) -> None:
+        """Take a Predefined Template's `min_vram_gb` and `node_packs`.
+
+        The Template's values win, so a newer version's take effect on re-running
+        setup; a Node pack entry already here keeps its other fields (an Approval,
+        voided if the pinned commit changed).
+        """
+        if "min_vram_gb" in seed:
+            self.data["min_vram_gb"] = seed["min_vram_gb"]
+        for pack in cast(list[dict[str, Any]], seed.get("node_packs", [])):
+            entry = next((e for e in self.node_packs if e.get("repo") == pack["repo"]), None)
+            if entry is None:
+                cast(list[Any], self.data["node_packs"]).append(dict(pack))
+            else:
+                entry.update(pack)
+
     def add_model_link(self, link: ModelLink) -> None:
         """Record a model link from the Source; fields already in the entry win."""
         entry = self.model(link.filename)

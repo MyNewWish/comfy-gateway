@@ -526,6 +526,7 @@ def open_source(
         reporter.item("INVALID_MANIFEST", workflow_id, detail=str(error))
         return ExitCode.ERROR
     manifest.set_source(spec, source.version)
+    manifest.apply_template_seed(source.manifest_seed)
     return OpenedSource(spec, name, source, workflow_id, folder, manifest)
 
 

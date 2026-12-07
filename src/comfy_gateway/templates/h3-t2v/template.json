@@ -1,0 +1,17 @@
+{
+  "title": "MiniMax H3 text to video (with sound)",
+  "description": "Text to video with synchronised audio, MiniMax H3 fl2va (int8) with the DMAD 4-step LoRA and sparse attention, 8 steps at 24 fps, 864x480 by default. Licence: MiniMax H3 Community License (excludes the EU, UK, South Korea and USA): a commercial product or service that uses it must prominently show \"MiniMax H3\" in its user interface, and above $20M yearly revenue it needs MiniMax's prior written authorization.",
+  "tasks": [
+    "text2video"
+  ],
+  "label": "best_quality",
+  "pick_if": "you want the best local video with synchronised sound and dialogue, and can wait for a slower render",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "resources/workflows/iv_studio_api.json groups mode1 (Text to video, fl2va) + char_none + select1 + preview1, rewritten to core nodes @ 28440a8",
+    "comfyui_template": "video_minimax_h3_t2v"
+  },
+  "manifest": {
+    "min_vram_gb": 20
+  }
+}

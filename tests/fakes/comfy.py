@@ -220,6 +220,21 @@ def build_app(root: Path, argv: list[str] | None = None) -> web.Application:
                 status=400,
             )
         prompt_id = body.get("prompt_id") or str(uuid.uuid4())
+        if not _canonical_uuid(prompt_id):
+            # What ComfyUI 0.47 replies (recorded from a real one).
+            return web.json_response(
+                {
+                    "error": {
+                        "type": "invalid_prompt_id",
+                        "message": "prompt_id must be a valid UUID",
+                        "details": "prompt_id must be a UUID string in canonical lowercase "
+                        "hyphenated form; omit it to let the server generate one",
+                        "extra_info": {},
+                    },
+                    "node_errors": {},
+                },
+                status=400,
+            )
         item = {
             "prompt_id": prompt_id,
             "number": state.counter,
@@ -414,6 +429,13 @@ def _custom_nodes(folder: Path) -> dict[str, Any]:
     return classes
 
 
+def _canonical_uuid(value: Any) -> bool:
+    try:
+        return isinstance(value, str) and str(uuid.UUID(value)) == value
+    except ValueError:
+        return False
+
+
 def _output_classes(info: dict[str, Any]) -> set[str]:
     return {cls for cls, spec in info.items() if spec.get("output_node")}
 
@@ -579,11 +601,24 @@ def _seed_key(prompt: dict[str, Any]) -> str:
 
 
 def _seconds(prompt: dict[str, Any]) -> float:
-    """Audio length: the first literal `seconds` input in the prompt, else 1 second."""
-    for node in prompt.values():
-        value = node.get("inputs", {}).get("seconds")
+    """Audio length: the first `seconds` input in the prompt, else 1 second.
+
+    A `seconds` linked to another node's output (MiniMax Music-3's latent takes the length the
+    text encoder planned) is that node's literal `max_duration`: the fake's songs fill their cap.
+    """
+
+    def number(value: Any) -> float | None:
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return float(value)
+        return None
+
+    for node in prompt.values():
+        value = node.get("inputs", {}).get("seconds")
+        if isinstance(value, list) and value and str(value[0]) in prompt:
+            value = prompt[str(value[0])].get("inputs", {}).get("max_duration")
+        seconds = number(value)
+        if seconds is not None:
+            return seconds
     return 1.0
 
 

@@ -1,0 +1,131 @@
+{
+  "id": "wan21-i2v-14b",
+  "kind": "video",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "6.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "negative_prompt": {
+      "type": "string",
+      "default": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+      "binds": [
+        {
+          "to": "7.text",
+          "title": "Negative Prompt"
+        }
+      ]
+    },
+    "image": {
+      "type": "image",
+      "required": true,
+      "description": "the first frame (scaled and center-cropped to width x height)",
+      "binds": [
+        {
+          "to": "52.image",
+          "title": "Start Image"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 480,
+      "min": 256,
+      "max": 1280,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "50.width",
+          "title": "Video Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 832,
+      "min": 256,
+      "max": 1280,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "50.height",
+          "title": "Video Latent"
+        }
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 5,
+      "description": "seconds at 16 fps",
+      "binds": []
+    },
+    "frames": {
+      "type": "int",
+      "min": 1,
+      "max": 81,
+      "from": "duration",
+      "transform": [
+        {
+          "mul": 16
+        },
+        {
+          "round_to": "4k+1"
+        }
+      ],
+      "binds": [
+        {
+          "to": "50.length",
+          "title": "Video Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "3.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 6,
+      "min": 1,
+      "max": 30,
+      "binds": [
+        {
+          "to": "3.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "56",
+      "type": "video",
+      "name": "video"
+    }
+  ],
+  "prompt_guide": "The image is the first frame: do not re-describe what is already in it. Name the subject in a few words (\"a man in a grey t-shirt\", \"an orange cat\"), then say what happens, in order: what the subject does, how the camera moves (\"slow dolly in\", \"orbit around\", \"static shot\"), and changes of light or background. Keep it to one clip's worth of action, physically plausible, two to four sentences. The clip runs at 16 fps and at most 5 s (81 frames). 480x832, 832x480 or 624x624 match the model's 480p training; a start image of another shape is center-cropped, so pick the width and height that match it.",
+  "test": {
+    "overrides": {
+      "prompt": "a red kite flies over green hills, it drifts slowly to the left, gentle camera push in",
+      "width": 288,
+      "height": 512,
+      "steps": 4
+    }
+  }
+}

@@ -1,8 +1,11 @@
 {
-  "title": "Qwen Image Edit 2509 (two references)",
-  "description": "Instruction-based image editing that combines two reference images (Qwen-Image-Edit-2509 fp8 with the Lightning 4-step LoRA).",
+  "title": "Qwen Image Edit 2509 (one or two references)",
+  "description": "Instruction-based image editing that edits one image or combines two reference images (Qwen-Image-Edit-2509 fp8 with the Lightning 4-step LoRA).",
   "tasks": ["image2image"],
-  "label": "balanced",
-  "pick_if": "you want to edit an image from an instruction or combine two reference images",
-  "version": "1"
+  "label": "fast",
+  "pick_if": "you want quick 4-step edits that edit one picture or combine two under a commercial-friendly licence, and have a GPU with more than 16 GB",
+  "version": "2",
+  "provenance": {
+    "comfyui_template": "image_qwen_image_edit_2509"
+  }
 }

@@ -343,6 +343,22 @@ class TestValidate:
 
         assert mapping.validate(graph, mapping.generate("t", graph, node_defs), node_defs) == []
 
+    def test_an_optional_image_whose_pruning_removes_another_params_node_is_reported(
+        self, node_defs: dict[str, Any]
+    ) -> None:
+        # image_1's loader feeds the VAEEncode's required `pixels`: leaving it out prunes
+        # the KSampler too, the node `seed` and `steps` write to.
+        graph = load_workflow("edit_two_refs")
+        m = mapping.generate("edit", graph, node_defs)
+        m.params["image_1"].required = False
+
+        problems = mapping.validate(graph, m, node_defs)
+
+        (pruned,) = [p for p in problems if p.code == "PRUNES_BIND"]
+        assert pruned.param == "image_1"
+        assert "seed" in pruned.detail and "steps" in pruned.detail
+        assert "node 30" in pruned.detail
+
     @pytest.mark.parametrize(
         ("breakage", "code", "param"),
         [
@@ -413,6 +429,18 @@ class TestResolve:
 
         with pytest.raises(mapping.MappingError, match="image_1 is required"):
             mapping.resolve(m, {"image_2": "b.png"})
+
+    def test_pruning_an_unset_optional_image_needs_the_node_definitions(
+        self, node_defs: dict[str, Any]
+    ) -> None:
+        graph = load_workflow("edit_two_refs")
+        m = mapping.generate("edit", graph, node_defs)
+        m.params["image_2"].required = False
+        values = mapping.resolve(m, {"image_1": "a.png"})
+
+        with pytest.raises(mapping.MappingError, match="node definitions"):
+            mapping.apply(graph, m, values)
+        assert "11" not in mapping.apply(graph, m, values, node_defs)
 
     def test_a_value_outside_the_enum_is_refused(self) -> None:
         m = mapping.generate("video", VIDEO_GRAPH)

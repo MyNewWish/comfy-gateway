@@ -1,0 +1,120 @@
+{
+  "id": "flux3-klein-edit",
+  "kind": "image_edit",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "4.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "image_1": {
+      "type": "image",
+      "required": true,
+      "description": "\"image 1\" in the prompt: the picture to edit; it sets the output size",
+      "binds": [
+        {
+          "to": "6.image",
+          "title": "Image 1"
+        }
+      ]
+    },
+    "image_2": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 2\" in the prompt: another reference (optional)",
+      "binds": [
+        {
+          "to": "7.image",
+          "title": "Image 2"
+        }
+      ]
+    },
+    "image_3": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 3\" in the prompt: another reference (optional)",
+      "binds": [
+        {
+          "to": "12.image",
+          "title": "Image 3"
+        }
+      ]
+    },
+    "image_4": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 4\" in the prompt: another reference (optional)",
+      "binds": [
+        {
+          "to": "13.image",
+          "title": "Image 4"
+        }
+      ]
+    },
+    "image_5": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 5\" in the prompt: another reference (optional)",
+      "binds": [
+        {
+          "to": "14.image",
+          "title": "Image 5"
+        }
+      ]
+    },
+    "image_6": {
+      "type": "image",
+      "required": false,
+      "description": "\"image 6\" in the prompt: another reference (optional)",
+      "binds": [
+        {
+          "to": "15.image",
+          "title": "Image 6"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "9.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 16,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "9.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "11",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "The pictures are numbered by Param: image_1 is \"image 1\", image_2 is \"image 2\", and so on up to image_6; name them that way in the prompt, the same words each time, never by file name. Image 1 is the picture being changed and sets the output size (resized to about 1 megapixel). Write 50 to 150 words of plain English prose. For a bounded change to one picture use imperative editing language (\"Remove ...\", \"Change ... to ...\"); for a whole-picture change (season, style) open with the scope, then say where the main elements end up; to combine several pictures into a new frame write it as a generation request (\"Create a photograph of the man from image 1 sitting on the sofa from image 2 ...\"), saying what comes from each picture. Identify things by how they look, state end states concretely (colour, size, pose, material) and cover knock-on effects: shadows, reflections, what fills a removed area. Describe the change, not the whole scene, then close with one short clause saying what stays unchanged: the reference anchors content but does not lock structure. To replace words in the picture, give the full new wording in double quotes and match the original font, size and colour. There is no negative prompt (the distilled model runs at CFG 1): say what is there rather than what is not. 16 steps is the intended setting.",
+  "test": {
+    "overrides": {
+      "prompt": "Change the colour of the object in image 1 to the colour of the object in image 2, with the same matte finish, and keep its shading and the soft shadow it casts. The background, framing and the object's shape in image 1 stay unchanged.",
+      "steps": 8
+    }
+  }
+}

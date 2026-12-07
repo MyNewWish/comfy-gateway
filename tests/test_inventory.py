@@ -11,6 +11,7 @@ import pytest
 from comfy_gateway import templates
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
+from curated import CURATED
 from fakes.plugin import FakeComfy, FakeNvidiaSmi
 
 # Bundled Catalog sizes of each Template's model files, in bytes.
@@ -127,15 +128,9 @@ def test_a_small_gpu_hides_templates_rated_insufficient_unless_all(
     shown = inventory(capsys)
     everything = inventory(capsys, "--all")
 
-    assert set(shown) == {"ace-step-music", "z-image-turbo", "flux2-klein-txt2img", "wan-i2v"}
-    assert {name: row["rating"] for name, row in everything.items()} == {
-        "ace-step-music": "ok",
-        "z-image-turbo": "ok",
-        "flux2-klein-txt2img": "tight",
-        "wan-i2v": "tight",
-        "qwen-image-edit": "insufficient",
-        "ltx-t2v": "insufficient",
-    }
+    expected = {name: curated.rating_16gb for name, curated in CURATED.items()}
+    assert {name: row["rating"] for name, row in everything.items()} == expected
+    assert set(shown) == {name for name, rating in expected.items() if rating != "insufficient"}
     assert everything["qwen-image-edit"]["gpu_gb"] == "16"
 
 
@@ -158,7 +153,7 @@ def test_with_no_gpu_detected_nothing_is_hidden_and_the_rating_is_unknown(
 
     listed = inventory(capsys)
 
-    assert len(listed) == 6
+    assert set(listed) == set(CURATED)
     assert {row["rating"] for row in listed.values()} == {"unknown"}
     assert listed["ltx-t2v"]["need_gb"] == "41.5"
     assert all("gpu_gb" not in row for row in listed.values())
@@ -178,7 +173,7 @@ def test_with_comfyui_down_the_inventory_still_reads_each_templates_state_from_d
 
     listed = inventory(capsys, "--all")
 
-    assert len(listed) == 6
+    assert set(listed) == set(CURATED)
     assert listed["z-image-turbo"]["state"] == "installed"
     assert listed["flux2-klein-txt2img"]["state"] == "partial"
     assert listed["ltx-t2v"]["state"] == "not_installed"

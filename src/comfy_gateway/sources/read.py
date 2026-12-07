@@ -61,6 +61,8 @@ class Source:
     """A Predefined Template's reference inputs for its Test run (`<param>.<ext>`)."""
     version: str | None = None
     """A Predefined Template's `version`, recorded in the Manifest to detect updates."""
+    manifest_seed: dict[str, Any] = field(default_factory=dict[str, Any])
+    """A Predefined Template's `min_vram_gb` and `node_packs`, written into the Manifest."""
 
     @property
     def format(self) -> str:
@@ -129,6 +131,10 @@ def _template(spec: str, name: str, config: Config) -> Source:
         raise SourceError(f"not a template name: {name!r}")
     template = templates.find(name)
     if template is not None:
+        try:
+            template.check()
+        except templates.TemplateError as error:
+            raise SourceError(f"Predefined Template {name}: {error}") from error
         return Source(
             spec,
             "template",
@@ -138,6 +144,7 @@ def _template(spec: str, name: str, config: Config) -> Source:
             mapping=template.mapping,
             fixtures=tuple(template.fixtures),
             version=template.version or None,
+            manifest_seed=template.manifest_seed,
         )
     places: list[str] = []
     if config.comfy_url:

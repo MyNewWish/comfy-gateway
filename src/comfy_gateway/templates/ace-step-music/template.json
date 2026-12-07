@@ -2,7 +2,10 @@
   "title": "ACE-Step 1.5 music",
   "description": "Songs or instrumentals from style tags and lyrics with ACE-Step 1.5 turbo (8 steps).",
   "tasks": ["text2audio"],
-  "label": "balanced",
+  "label": "fast",
   "pick_if": "you want songs or instrumentals from style tags and lyrics",
-  "version": "1"
+  "version": "1",
+  "provenance": {
+    "comfyui_template": "audio_ace_step_1_5_checkpoint"
+  }
 }

@@ -1,0 +1,92 @@
+{
+  "id": "krea2-t2i",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "4.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "6.width",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "binds": [
+        {
+          "to": "6.height",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "7.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 8,
+      "min": 1,
+      "max": 30,
+      "binds": [
+        {
+          "to": "7.steps",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "batch_size": {
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "binds": [
+        {
+          "to": "6.batch_size",
+          "title": "Empty Latent"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "9",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Write one cohesive natural-language paragraph (no bullets, tags or JSON), in this order: the main subject and its defining attributes; pose or action; the setting with clear spatial relationships (left/right, foreground/background); composition and framing; lighting and atmosphere; palette, materials and texture; the medium and finish (photograph, digital painting, 3D render...). Keep every subject, colour and relationship asked for and add nothing that isn't implied; group each subject with its own attributes so details don't swap; pick one coherent style and medium. Put words to show in double quotes with their placement and look, keep them short, and say \"no other text\" when it matters. Krea 2 is strongest at aesthetic, photographic and illustrated looks; keep long text, diagrams and exact multi-object layouts simple. Turbo runs without guidance, so a negative prompt does nothing: state exclusions positively in the prompt (\"a clean, empty background\"). No (word:1.3) weights, stacked artist names, or settings such as size or steps in the prompt. 8 steps is the intended setting; sizes up to about 2K.",
+  "test": {
+    "overrides": {
+      "prompt": "A small red fox sits in fresh snow between birch trees, early morning light, soft mist in the background, natural photograph",
+      "steps": 4
+    }
+  }
+}

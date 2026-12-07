@@ -2,7 +2,10 @@
   "title": "Wan 2.2 image to video (TI2V 5B)",
   "description": "Animate a start image into a 24 fps clip with Wan 2.2 TI2V 5B.",
   "tasks": ["image2video"],
-  "label": "balanced",
+  "label": "fast",
   "pick_if": "you want to animate a start image into a short clip on a mid-range GPU",
-  "version": "1"
+  "version": "1",
+  "provenance": {
+    "comfyui_template": "video_wan2_2_5B_ti2v"
+  }
 }

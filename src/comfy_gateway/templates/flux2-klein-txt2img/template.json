@@ -4,5 +4,8 @@
   "tasks": ["text2image"],
   "label": "fast",
   "pick_if": "you want the quickest images, 4 steps, and can accept a little less detail than Z-Image Turbo",
-  "version": "1"
+  "version": "1",
+  "provenance": {
+    "comfyui_template": "image_flux2_klein_text_to_image"
+  }
 }

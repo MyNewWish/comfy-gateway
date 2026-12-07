@@ -35,13 +35,6 @@ def write_mapping(folder: Path, data: dict[str, Any]) -> None:
     (folder / "mapping.json").write_text(json.dumps(data, indent=2))
 
 
-@pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
-    return project_dir
-
-
 def test_valid_workflows_are_reported_ok(
     project: Path, fake_comfy: FakeComfy, capsys: pytest.CaptureFixture[str]
 ) -> None:

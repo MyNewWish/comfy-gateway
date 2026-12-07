@@ -9,15 +9,8 @@ import pytest
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
 from fakes.plugin import FakeComfy
-from test_templates import install_models
+from template_helpers import install_models
 from test_validate_cli import add_workflow, read_mapping, write_mapping
-
-
-@pytest.fixture
-def project(project_dir: Path, fake_comfy: FakeComfy, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("CG_PROJECT_DIR", str(project_dir))
-    monkeypatch.delenv("COMFY_URL", raising=False)
-    return project_dir
 
 
 def prompts(fake_comfy: FakeComfy) -> list[dict[str, Any]]:

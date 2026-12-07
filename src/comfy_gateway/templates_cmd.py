@@ -9,10 +9,14 @@ One line per Template in the predefined section::
         [note="slower, offloads"] requires=none|HF_TOKEN [licence=<url>]
         [installed_version=<version>|unknown [update_available=yes]] time=<seconds>|not_measured
 
+A Template whose `template.json` does not fit its schema is reported as
+`INVALID_TEMPLATE <name> detail=` instead, and the exit code is 1.
+
 The model fields, from `state` to `licence`, are those of `comfy_gateway.model_fit`,
 on predefined and custom rows alike: a Template is `installed` when a Workflow set
 up from it is in the Project with all its models on disk. The VRAM rating uses
-Catalog sizes, or the Manifest's `min_vram_gb`: rows rated `insufficient` (custom
+Catalog sizes, or the Manifest's `min_vram_gb` (before setup, the one the Template's
+`template.json` seeds): rows rated `insufficient` (custom
 ones too) are hidden unless `--all`; without a detected GPU the rating is
 `unknown` and nothing is hidden.
 
@@ -68,12 +72,20 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
                 )
     machine = Machine.probe(config)
     times = RunTimes(config)
+    code = ExitCode.OK
     for template in predefined():
+        try:
+            template.check()
+        except templates.TemplateError as error:
+            reporter.item("INVALID_TEMPLATE", template.name, detail=str(error))
+            code = ExitCode.ERROR
+            continue
         if task is not None and task not in template.tasks:
             continue
         manifest, workflow = installed.get(template.name, (None, None))
         models = manifest_models(manifest) if manifest else _graph_models(template, catalog)
-        row = fit(models, manifest=manifest, installed=manifest is not None, machine=machine)
+        seeded = manifest or Manifest(dict(template.manifest_seed))
+        row = fit(models, manifest=seeded, installed=manifest is not None, machine=machine)
         if row.insufficient and not show_all:
             continue
         fields = {
@@ -93,7 +105,7 @@ def list_templates(task: str | None, *, show_all: bool, reporter: Reporter) -> E
         fields["time"] = times.time(workflow) if workflow else NOT_MEASURED
         reporter.item("TEMPLATE", template.name, **fields)
     list_custom(task, reporter, show_all=show_all, machine=machine, times=times)
-    return ExitCode.OK
+    return code
 
 
 def _update(installed: str | None, shipped: str) -> dict[str, str]:

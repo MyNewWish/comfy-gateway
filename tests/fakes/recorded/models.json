@@ -28,6 +28,7 @@
     "LoraLoader.lora_name": "loras",
     "LoraLoaderModelOnly.lora_name": "loras",
     "LoadImage.image": "input",
-    "LoadAudio.audio": "input"
+    "LoadAudio.audio": "input",
+    "CLIPVisionLoader.clip_name": "clip_vision"
   }
 }

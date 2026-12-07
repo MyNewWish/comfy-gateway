@@ -1,0 +1,13 @@
+{
+  "title": "MiniMax H3 Image edit (up to 16 references)",
+  "description": "Edits and combines up to 16 reference pictures from a written description of the result, with MiniMax H3 Image (int8), distilled to 6 steps with no CFG, one 4 MP picture per run in the aspect ratio of the first reference. Edits with the int8 download come out heavily over-sharpened, even in ComfyUI's own template (new pictures from h3-image-t2i are clean). Licence: MiniMax-H3-Image Community License (excludes the EU, the UK, South Korea and the USA): a commercial product or service that uses it must prominently show \"MiniMax-H3-Image\" in its user interface, and above $1M yearly revenue, or to host it for others, it needs MiniMax's prior written authorization.",
+  "tasks": ["image2image"],
+  "label": "best_quality",
+  "pick_if": "you want to combine many reference pictures (up to 16) with the best prompt following and can accept an over-sharpened look and a long wait",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph family h3image, mode edit, at defaults (4 MP, 6 steps) @ 28440a8",
+    "comfyui_template": "image_minimax_h3_image_edit"
+  },
+  "manifest": {"min_vram_gb": 20}
+}
