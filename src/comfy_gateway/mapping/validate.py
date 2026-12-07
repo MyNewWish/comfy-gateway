@@ -2,7 +2,7 @@
 
 Problem codes: MISSING_NODE, TITLE_CHANGED, UNKNOWN_NODE_CLASS, MISSING_FIELD,
 TYPE_MISMATCH, OUT_OF_RANGE, BAD_ENUM, BAD_TRANSFORM, UNBOUND, MISSING_OUTPUT,
-UNKNOWN_PARAM, PRUNES_OUTPUT.
+UNKNOWN_PARAM, PRUNES_OUTPUT, PRUNES_BIND.
 """
 
 from __future__ import annotations
@@ -162,7 +162,9 @@ def _check_against_field(name: str, to: str, param: Param, spec: FieldSpec) -> l
 
 
 def _check_pruning(graph: Graph, mapping: Mapping, defs: NodeDefs) -> list[Problem]:
-    """PRUNES_OUTPUT: leaving out an optional media Param would remove an output node."""
+    """PRUNES_OUTPUT / PRUNES_BIND: leaving out an optional media Param would remove an
+    output node, or a node another Param writes to."""
+    advice = "make it required, or link its loader only to optional inputs"
     problems: list[Problem] = []
     for name, param in mapping.params.items():
         if param.type not in MEDIA_TYPES or param.required:
@@ -170,11 +172,19 @@ def _check_pruning(graph: Graph, mapping: Mapping, defs: NodeDefs) -> list[Probl
         kept = prune(graph, mapping, [name], defs)
         lost = sorted({o.node for o in mapping.outputs if o.node in graph and o.node not in kept})
         if lost:
-            detail = (
-                f"optional, but leaving it out removes output node {', '.join(lost)}: "
-                "make it required, or link its loader only to optional inputs"
-            )
+            detail = f"optional, but leaving it out removes output node {', '.join(lost)}: {advice}"
             problems.append(Problem("PRUNES_OUTPUT", detail, name))
+        own = {bind.node for bind in param.binds}
+        cut = {
+            other: sorted({b.node for b in p.binds} & (set(graph) - set(kept) - own))
+            for other, p in mapping.params.items()
+            if other != name
+        }
+        cut = {other: nodes for other, nodes in cut.items() if nodes}
+        if cut:
+            which = "; ".join(f"node {', '.join(n)} of {other}" for other, n in cut.items())
+            detail = f"optional, but leaving it out removes {which}: {advice}"
+            problems.append(Problem("PRUNES_BIND", detail, name))
     return problems
 
 

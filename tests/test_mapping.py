@@ -343,6 +343,22 @@ class TestValidate:
 
         assert mapping.validate(graph, mapping.generate("t", graph, node_defs), node_defs) == []
 
+    def test_an_optional_image_whose_pruning_removes_another_params_node_is_reported(
+        self, node_defs: dict[str, Any]
+    ) -> None:
+        # image_1's loader feeds the VAEEncode's required `pixels`: leaving it out prunes
+        # the KSampler too, the node `seed` and `steps` write to.
+        graph = load_workflow("edit_two_refs")
+        m = mapping.generate("edit", graph, node_defs)
+        m.params["image_1"].required = False
+
+        problems = mapping.validate(graph, m, node_defs)
+
+        (pruned,) = [p for p in problems if p.code == "PRUNES_BIND"]
+        assert pruned.param == "image_1"
+        assert "seed" in pruned.detail and "steps" in pruned.detail
+        assert "node 30" in pruned.detail
+
     @pytest.mark.parametrize(
         ("breakage", "code", "param"),
         [
