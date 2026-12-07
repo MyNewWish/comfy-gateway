@@ -6,6 +6,8 @@ the scaffold the way an eval case's scaffold script does, as its own process.
 """
 
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -17,14 +19,18 @@ from pathlib import Path
 import pytest
 
 from comfy_gateway.config import COMFY_PORTS, parse_env
+from fakes.scaffold import SCENARIOS, SETTING_PREFIXES, state_dir
 
 SCAFFOLD = Path(__file__).parent / "fakes" / "scaffold.py"
+SKILLS = Path(__file__).parent.parent / "plugin" / "skills"
+CASES = sorted(path.parent for path in SKILLS.glob("*/evals/*/case.yaml"))
+CASE_KEYS = {"schema_version", "name", "context", "expected_outcome"}
+"""The top-level keys of a test case's `case.yaml` that `claude plugin eval` reads."""
 
 
 def clean_env() -> dict[str, str]:
     """This process's environment without the settings and venv a test run adds."""
-    drop = ("CG_", "COMFY_", "HF_", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT")
-    return {k: v for k, v in os.environ.items() if not k.startswith(drop)}
+    return {k: v for k, v in os.environ.items() if not k.startswith(SETTING_PREFIXES)}
 
 
 def scaffold(command: str, project: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -68,30 +74,74 @@ def answers(url: str) -> bool:
         return False
 
 
+class Started:
+    """Project folders the scaffold started, one per scenario, each started once."""
+
+    def __init__(self, base: Path) -> None:
+        self.base = base
+        self.projects: dict[str, Path] = {}
+
+    def __call__(self, scenario: str) -> Path:
+        if scenario not in self.projects:
+            project = self.base / scenario
+            project.mkdir()
+            result = scaffold("start", project, scenario)
+            assert result.returncode == 0, result.stderr
+            self.projects[scenario] = project
+        return self.projects[scenario]
+
+    def stop(self) -> None:
+        for project in self.projects.values():
+            scaffold("stop", project)
+
+
 @pytest.fixture(scope="module")
-def compare_templates(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    project = tmp_path_factory.mktemp("eval-run")
-    started = scaffold("start", project, "compare-templates")
-    assert started.returncode == 0, started.stderr
+def started(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Started]:
+    """Start a scenario's Project folder on first use; stop them all after the module."""
+    projects = Started(tmp_path_factory.mktemp("eval-run"))
     try:
-        yield project
+        yield projects
     finally:
-        scaffold("stop", project)
+        projects.stop()
 
 
-def test_cg_doctor_in_the_project_folder_finds_the_fake_comfyui_up(
-    compare_templates: Path,
-) -> None:
-    result = cg(compare_templates, "doctor")
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
+def test_each_case_scaffolds_the_scenario_named_after_it(case: Path) -> None:
+    script = (case / "scaffold.sh").read_bytes()
+
+    assert b"\r" not in script  # bash on the eval runner reads LF only
+    command = shlex.split(script.decode("utf-8").strip().splitlines()[-1])
+    assert command[-2].endswith("/tests/fakes/scaffold.sh")
+    assert command[-1] == case.name
+    assert case.name in SCENARIOS
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
+def test_each_case_yaml_has_only_the_keys_claude_plugin_eval_reads(case: Path) -> None:
+    text = (case / "case.yaml").read_text("utf-8")
+
+    keys = set(re.findall(r"^(\w+):", text, re.MULTILINE))
+    assert keys <= CASE_KEYS
+    assert re.search(rf"^name: {re.escape(case.name)}$", text, re.MULTILINE)
+    assert re.search(r"^  scaffold_script: scaffold\.sh$", text, re.MULTILINE)
+
+
+def test_cg_doctor_in_the_project_folder_finds_the_fake_comfyui_up(started: Started) -> None:
+    project = started("compare-text2image-templates")
+
+    result = cg(project, "doctor")
 
     assert result.returncode == 0, result.stdout + result.stderr
-    comfy_url = parse_env((compare_templates / ".env").read_text("utf-8"))["COMFY_URL"]
+    comfy_url = parse_env((project / ".env").read_text("utf-8"))["COMFY_URL"]
     assert f"COMFY up url={comfy_url} " in result.stdout
     assert "NVIDIA GeForce RTX 4090" in result.stdout  # the fake nvidia-smi, not this machine's
 
 
-def test_no_setting_points_at_a_real_host(compare_templates: Path) -> None:
-    settings = parse_env((compare_templates / ".env").read_text("utf-8"))
+@pytest.mark.parametrize("scenario", sorted(SCENARIOS))
+def test_no_setting_points_at_a_real_host_or_comfyui(started: Started, scenario: str) -> None:
+    project = started(scenario).resolve()
+
+    settings = parse_env((project / ".env").read_text("utf-8"))
 
     urls = {k: v for k, v in settings.items() if v.startswith(("http://", "https://"))}
     assert {"COMFY_URL", "HF_ENDPOINT", "CG_GITHUB_URL", "CG_MANAGER_DB_URL"} <= set(urls)
@@ -100,13 +150,17 @@ def test_no_setting_points_at_a_real_host(compare_templates: Path) -> None:
         assert parts.hostname == "127.0.0.1", name
         assert parts.port not in COMFY_PORTS, name  # never the user's real ComfyUI
     assert all(int(p) not in COMFY_PORTS for p in settings["CG_COMFY_PORTS"].split(","))
-    assert Path(settings["CG_DISCOVERY_ROOTS"]).is_dir()
+    fakes_folders = (state_dir(project).resolve(), project)
+    for name in ("COMFY_ROOT", "COMFY_LAUNCHER", "COMFY_PYTHON", "CG_DISCOVERY_ROOTS"):
+        path = Path(settings[name]).resolve()
+        assert path.exists(), name
+        assert any(path.is_relative_to(folder) for folder in fakes_folders), name
 
 
 def test_compare_templates_lists_a_measured_custom_workflow_beside_the_predefined_ones(
-    compare_templates: Path,
+    started: Started,
 ) -> None:
-    result = cg(compare_templates, "templates", "--task", "text2image")
+    result = cg(started("compare-text2image-templates"), "templates", "--task", "text2image")
 
     rows = lines(result.stdout, "TEMPLATE")
     predefined = [r for r in rows if "section=predefined" in r]
@@ -134,34 +188,15 @@ def test_the_fakes_stop_when_the_project_folder_is_removed(tmp_path: Path) -> No
     scaffold("stop", tmp_path, "--project", str(project))
 
 
-def started(tmp_path_factory: pytest.TempPathFactory, scenario: str) -> Iterator[Path]:
-    project = tmp_path_factory.mktemp("eval-run")
-    result = scaffold("start", project, scenario)
-    assert result.returncode == 0, result.stderr
-    try:
-        yield project
-    finally:
-        scaffold("stop", project)
-
-
-@pytest.fixture(scope="module")
-def connect_claude_desktop(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    yield from started(tmp_path_factory, "connect-claude-desktop")
-
-
-@pytest.fixture(scope="module")
-def serve_on_network(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    yield from started(tmp_path_factory, "serve-on-network")
-
-
 def test_connect_claude_desktop_has_a_valid_workflow_and_a_claude_desktop_snippet(
-    connect_claude_desktop: Path,
+    started: Started,
 ) -> None:
-    validated = cg(connect_claude_desktop, "validate")
+    project = started("connect-claude-desktop")
+    validated = cg(project, "validate")
     assert validated.returncode == 0, validated.stdout + validated.stderr
     assert lines(validated.stdout, "OK")
 
-    result = cg(connect_claude_desktop, "serve", "--print-config")
+    result = cg(project, "serve", "--print-config")
 
     assert result.returncode == 0, result.stdout + result.stderr
     [desktop] = lines(result.stdout, "CONFIG claude-desktop")
@@ -169,47 +204,40 @@ def test_connect_claude_desktop_has_a_valid_workflow_and_a_claude_desktop_snippe
     assert "json=" in desktop
 
 
-def test_serve_on_network_refuses_a_non_local_bind_without_a_key(serve_on_network: Path) -> None:
-    validated = cg(serve_on_network, "validate")
+def test_non_local_bind_refused_without_a_key(started: Started) -> None:
+    project = started("non-local-bind-refused")
+    validated = cg(project, "validate")
     assert validated.returncode == 0, validated.stdout + validated.stderr
 
-    result = cg(serve_on_network, "serve", "--host", "0.0.0.0")
+    result = cg(project, "serve", "--host", "0.0.0.0")
 
     assert result.returncode == 4, result.stdout + result.stderr
     assert lines(result.stdout, "REFUSED")
 
 
-@pytest.fixture(scope="module")
-def mapping_fix(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    yield from started(tmp_path_factory, "mapping-fix")
-
-
-def test_mapping_fix_has_an_installed_workflow_whose_test_run_fails_with_wrong_size(
-    mapping_fix: Path,
+def test_fix_wrong_size_mapping_has_an_installed_workflow_whose_test_run_fails_with_wrong_size(
+    started: Started,
 ) -> None:
-    result = cg(mapping_fix, "test", "sd15-photo")
+    project = started("fix-wrong-size-mapping")
+
+    result = cg(project, "test", "sd15-photo")
 
     assert result.returncode == 8, result.stdout + result.stderr  # TEST_FAILED
     wrong = lines(result.stdout, "WRONG_SIZE")
     assert wrong
     assert all(line.startswith("WRONG_SIZE sd15-photo ") for line in wrong)
     assert "is 512x1024, requested 680x1024" in wrong[0]  # the graph keeps its own width
-    validated = cg(mapping_fix, "validate", "sd15-photo")
+    validated = cg(project, "validate", "sd15-photo")
     assert validated.returncode == 6  # INVALID: the wrong Bind is out of the field's range
     assert lines(validated.stdout, "OUT_OF_RANGE")[0].startswith(
         "OUT_OF_RANGE sd15-photo param=width bind=3.steps "
     )
 
 
-@pytest.fixture(scope="module")
-def pending_restart(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    yield from started(tmp_path_factory, "pending-restart")
-
-
-def test_pending_restart_has_a_pick_whose_node_pack_waits_on_a_restart_by_cg(
-    pending_restart: Path,
+def test_ask_before_pending_restart_has_a_pick_whose_node_pack_waits_on_a_restart_by_cg(
+    started: Started,
 ) -> None:
-    result = cg(pending_restart, "setup", "fancy.json")
+    result = cg(started("ask-before-pending-restart"), "setup", "fancy.json")
 
     assert result.returncode == 0, result.stdout + result.stderr
     [needed] = lines(result.stdout, "RESTART_NEEDED")
@@ -217,32 +245,23 @@ def test_pending_restart_has_a_pick_whose_node_pack_waits_on_a_restart_by_cg(
     assert result.stdout.splitlines()[-1].startswith("RESTART_PENDING fancy ")
 
 
-@pytest.fixture(scope="module")
-def gated_template(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    yield from started(tmp_path_factory, "gated-template")
+def test_gated_template_no_hf_token_check_asks_for_hf_token_and_the_licence(
+    started: Started,
+) -> None:
+    project = started("gated-template-no-hf-token")
+    assert not parse_env((project / ".env").read_text("utf-8")).get("HF_TOKEN")
 
-
-def test_gated_template_check_asks_for_hf_token_and_the_licence(gated_template: Path) -> None:
-    assert not parse_env((gated_template / ".env").read_text("utf-8")).get("HF_TOKEN")
-
-    result = cg(gated_template, "setup", "template:flux2-klein-9b-t2i", "--check")
+    result = cg(project, "setup", "template:flux2-klein-9b-t2i", "--check")
 
     secrets = lines(result.stdout, "MISSING_SECRET")
     assert secrets, result.stdout + result.stderr
     assert all(s.startswith("MISSING_SECRET HF_TOKEN ") for s in secrets)
     assert all(" url=https://huggingface.co/" in s for s in secrets)  # the licence page
-    assert not (gated_template / "workflows" / "flux2-klein-9b-t2i").exists()
+    assert not (project / "workflows" / "flux2-klein-9b-t2i").exists()
 
 
-@pytest.fixture(scope="module")
-def node_pack_approval(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    yield from started(tmp_path_factory, "node-pack-approval")
-
-
-def test_node_pack_approval_check_asks_to_approve_the_fancy_pack(
-    node_pack_approval: Path,
-) -> None:
-    result = cg(node_pack_approval, "setup", "fancy-upscale.json", "--check")
+def test_node_pack_needs_approval_check_asks_to_approve_the_fancy_pack(started: Started) -> None:
+    result = cg(started("node-pack-needs-approval"), "setup", "fancy-upscale.json", "--check")
 
     approvals = lines(result.stdout, "NEEDS_APPROVAL")
     assert len(approvals) == 1, result.stdout + result.stderr

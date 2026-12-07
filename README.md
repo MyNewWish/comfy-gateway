@@ -57,7 +57,7 @@ Every `cg` command prints one line per item: an upper-case code, a subject and o
 
 ### Skill test cases (behavioural evals)
 
-Each skill has test cases under `plugin/skills/<skill>/evals/<case>/` in the layout `claude plugin eval` reads: `prompt.md` (run settings, then the user's prompt), `case.yaml` (expected outcome, scaffold script) and `graders/` (one checked behaviour per file). A case's `scaffold.sh` turns the run's folder into a Project folder whose `.env` points at the fakes above, started outside pytest by `tests/fakes/scaffold.py start <scenario>`; they stop when the run's folder is deleted. Nothing reaches your real ComfyUI or the internet. Run them from a skill folder (needs this checkout's `.venv`, so `uv sync` first):
+Each skill has test cases under `plugin/skills/<skill>/evals/<case>/` in the layout `claude plugin eval` reads: `prompt.md` (run settings, then the user's prompt), `case.yaml` (expected outcome, scaffold script) and `graders/` (one checked behaviour per file). A case's `scaffold.sh` runs `tests/fakes/scaffold.sh <case>`, which turns the run's folder into a Project folder whose `.env` points at the fakes above, started outside pytest by `tests/fakes/scaffold.py start <case>` (each case's scenario has the case's name); they stop when the run's folder is deleted. Nothing reaches your real ComfyUI or the internet. Run them from a skill folder (needs this checkout's `.venv`, so `uv sync` first):
 
 ```sh
 cd plugin/skills/comfy-setup

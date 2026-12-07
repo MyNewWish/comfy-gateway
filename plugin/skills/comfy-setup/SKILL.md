@@ -34,7 +34,7 @@ The inventory (step 2) works with ComfyUI down; the check (step 4) needs it up.
    - `READY <id> dir=`: tested and served.
    - `INSTALLED_UNTESTED <id>`: served, flagged `untested` in the model lists; test later with `cg test <id> --level quick`.
    - `RESTART_PENDING <id>`: waits for ComfyUI's restart (step 6).
-   - `FAILED <id> reason= exit=`: exit 6 follow **Mapping**, exit 8 **Test run**, exit 5 **Approval** (a pickle model, scanned in quarantine during the install), exit 7 back to **Before you start**, exit 4 **Blockers** (its `MISSING_SECRET` line, for example a `CIVITAI_TOKEN` without access), exit 9 back to the download question: nobody agreed to the downloads (`CONFIRM` after `PLAN`), so present the plan as in **Blockers**, ask, and run step 5 again for that pick with `--yes` only after the user's yes. Else relay the lines before it.
+   - `FAILED <id> reason= exit=`: exit 6 follow **Mapping**, exit 8 **Test run**, exit 5 **Approval** (a pickle model, scanned in quarantine during the install), exit 7 back to **Before you start**, exit 4 **Blockers** (its `MISSING_SECRET` line, for example a `CIVITAI_TOKEN` without access), exit 9 **Blockers** (the `CONFIRM` row). Else relay the lines before it.
    - `DROPPED <id> blockers=`: the blockers the user left; set it up again once they are fixed.
    Then offer the comfy-serve skill.
 
@@ -45,7 +45,7 @@ The inventory (step 2) works with ComfyUI down; the check (step 4) needs it up.
 | `MISSING_SECRET HF_TOKEN url=` | Accept the licence at `url=` and add `HF_TOKEN=<token>` to `.env` in their editor. `MISSING_SECRET CIVITAI_TOKEN`: add `CIVITAI_TOKEN=<token>` (their Civitai API key). Tokens stay out of chat. |
 | `MISSING_DEPENDENCY huggingface_hub install=` | The Hugging Face downloader was chosen (`--downloader hf` or `CG_DOWNLOADER=hf`) but is not installed. Ask before running the `install=` command; on no, set up with `--downloader builtin`. |
 | `NEEDS_APPROVAL` | Yes or no per target, from its Trust report: **Approval**. |
-| `CONFIRM`, `PLAN`, `MISSING_MODEL`, `VRAM` | Show each model with its size, the total `bytes=`, `free=` and the `VRAM` rating. A yes to the downloads means `--yes` at step 5 (downloads only). |
+| `CONFIRM`, `PLAN`, `MISSING_MODEL`, `VRAM` | Show each model with its size, the total `bytes=`, `free=` and the `VRAM` rating. A yes to the downloads means `--yes` at step 5 (downloads only). A pick that ended `FAILED` with exit 9 had no yes to its downloads (`CONFIRM` after `PLAN`): present its plan this way, ask, and run step 5 again for that pick with `--yes` only after the user's yes. |
 | `NO_SPACE`, `DISK total` | All picks' downloads against free disk (a shared model counts once). Free disk or drop a pick. |
 | `CHOOSE <file>` with `CANDIDATE` lines | Show each candidate's `repo`, `size`, `sha256`; the pick becomes `--model <file>=<url>` with its `url=`. |
 | `UNRESOLVED <file>` | A download URL from the user, passed as `--model <file>=<url>`. |
