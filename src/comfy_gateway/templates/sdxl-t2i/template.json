@@ -1,0 +1,12 @@
+{
+  "title": "SDXL text to image",
+  "description": "Classic text-to-image with the SDXL base 1.0 checkpoint: 30 steps, CFG 6 with a negative prompt, about 1 MP. Licence: CreativeML Open RAIL++-M.",
+  "tasks": ["text2image"],
+  "label": "balanced",
+  "pick_if": "you want the classic SDXL look with a negative prompt and comma-tag prompting, on a small GPU, and can accept weaker text and prompt following than the newer models",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph family sdxl, mode generate, base checkpoint, no LoRAs @ 28440a8",
+    "comfyui_template": "image_sdxl_simple"
+  }
+}
