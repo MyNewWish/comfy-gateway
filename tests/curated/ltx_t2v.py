@@ -4,7 +4,7 @@ TEMPLATE = Curated(
     name="ltx-t2v",
     kind="video",
     task="text2video",
-    label="balanced",
+    label="fast",
     models=(
         ("diffusion_models", "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors"),
         ("text_encoders", "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"),

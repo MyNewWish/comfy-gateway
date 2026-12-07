@@ -55,9 +55,20 @@ def test_cg_templates_lists_each_predefined_template_with_its_kind_task_label_an
         assert row["version"].strip()
 
 
-@pytest.mark.parametrize("task", ["text2image", "image2image"])
+@pytest.mark.parametrize(
+    ("task", "labels"),
+    [
+        ("text2image", {"fast", "balanced", "best_quality"}),
+        ("image2image", {"fast", "balanced", "best_quality"}),
+        # The spec: LTX-2.5 is the fast one, H3 the best quality; nothing in between.
+        ("text2video", {"fast", "best_quality"}),
+        ("image2video", {"fast", "balanced", "best_quality"}),
+        ("text2audio", {"fast", "balanced", "best_quality"}),
+    ],
+)
 def test_cg_templates_task_rows_span_fast_to_best_quality_with_distinct_pick_ifs(
     task: str,
+    labels: set[str],
     no_gpu: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -66,7 +77,7 @@ def test_cg_templates_task_rows_span_fast_to_best_quality_with_distinct_pick_ifs
     out = capsys.readouterr().out
     assert code == ExitCode.OK, out
     rows = predefined(out).values()
-    assert {row["label"] for row in rows} == {"fast", "balanced", "best_quality"}
+    assert {row["label"] for row in rows} == labels
     pick_ifs = [row["pick_if"] for row in rows]
     assert len(set(pick_ifs)) == len(pick_ifs)
 
