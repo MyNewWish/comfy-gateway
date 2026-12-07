@@ -4,5 +4,8 @@
   "tasks": ["text2video"],
   "label": "balanced",
   "pick_if": "you want video with synchronised sound from a prompt and have a Hugging Face token",
-  "version": "1"
+  "version": "1",
+  "provenance": {
+    "comfyui_template": "video_ltx2_5_t2v"
+  }
 }

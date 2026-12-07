@@ -41,6 +41,7 @@ def edit_template_json(shipped: Path, name: str, **changes: Any) -> None:
     path = shipped / name / "template.json"
     data = json.loads(path.read_text("utf-8"))
     data.update(changes)
+    data = {key: value for key, value in data.items() if value is not None}  # None removes
     path.write_text(json.dumps(data), "utf-8")
 
 
@@ -143,8 +144,19 @@ def test_rerunning_setup_takes_a_newer_templates_min_vram_gb(
         {"provenance": {"iv_studio": 3}},
         {"provenance": {"github": "somewhere"}},
         {"provenance": "iv-studio"},
+        {"provenance": None},
+        {"provenance": {"iv_studio": "images service, zimage family"}},
     ],
-    ids=["min_vram_gb", "unknown-key", "pack-without-commit", "not-text", "unknown", "not-obj"],
+    ids=[
+        "min_vram_gb",
+        "unknown-key",
+        "pack-without-commit",
+        "not-text",
+        "unknown",
+        "not-obj",
+        "no-provenance",
+        "no-comfyui-template",
+    ],
 )
 def test_an_invalid_template_json_is_reported_by_templates_and_setup(
     changes: dict[str, Any],

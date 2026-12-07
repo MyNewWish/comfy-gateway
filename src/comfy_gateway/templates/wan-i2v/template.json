@@ -4,5 +4,8 @@
   "tasks": ["image2video"],
   "label": "fast",
   "pick_if": "you want to animate a start image into a short clip on a mid-range GPU",
-  "version": "1"
+  "version": "1",
+  "provenance": {
+    "comfyui_template": "video_wan2_2_5B_ti2v"
+  }
 }

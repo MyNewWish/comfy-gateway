@@ -4,5 +4,8 @@
   "tasks": ["text2image"],
   "label": "balanced",
   "pick_if": "you want photorealistic images with good prompt following and can spare a few more seconds than FLUX.2 Klein",
-  "version": "1"
+  "version": "1",
+  "provenance": {
+    "comfyui_template": "image_z_image_turbo_int8"
+  }
 }

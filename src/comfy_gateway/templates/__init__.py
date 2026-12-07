@@ -3,7 +3,7 @@
 Each Template is a folder next to this file holding the API-format
 `workflow.json`, a hand-written `mapping.json` (Params, outputs, `prompt_guide`,
 test overrides), `template.json` (title, description, `tasks`, `label`,
-`pick_if`, `version`, and optionally `provenance` and a `manifest` seed) and
+`pick_if`, `version`, `provenance`, and optionally a `manifest` seed) and
 optionally `fixtures/<param>.<ext>`, reference inputs for its Test run. Their models are in
 the bundled Catalog (`comfy_gateway/models/catalog.json`) with pinned URLs,
 sizes and SHA-256. `cg setup template:<name>` uses a Predefined Template before
@@ -22,8 +22,9 @@ TEMPLATE_PREFIX = "template:"
 """A Source naming a Template, `template:<name>`: a Predefined Template when one has that
 name, else one of ComfyUI's official templates (a Custom Workflow)."""
 PROVENANCE_KEYS = ("iv_studio", "comfyui_template")
-"""Where a Template's graph came from: iv-studio's graph or family (and its commit),
-and the name of ComfyUI's official template for the model."""
+"""Where a Template's graph came from: the name of ComfyUI's official template for the
+model (required) and, for one ported from iv-studio, iv-studio's graph or family (and
+its commit)."""
 MANIFEST_SEED_KEYS = ("min_vram_gb", "node_packs")
 """What a Template may seed into the Manifest of the Workflows set up from it."""
 
@@ -98,7 +99,7 @@ class PredefinedTemplate:
 
     @property
     def provenance(self) -> dict[str, str]:
-        """`iv_studio` and `comfyui_template`, those recorded (see PROVENANCE_KEYS)."""
+        """`comfyui_template`, and `iv_studio` for one ported from iv-studio (PROVENANCE_KEYS)."""
         return cast(dict[str, str], self._info().get("provenance", {}))
 
     @property
@@ -113,9 +114,11 @@ class PredefinedTemplate:
 
 
 def _check_info(info: dict[str, Any]) -> None:
-    provenance: Any = info.get("provenance", {})
+    provenance: Any = info.get("provenance")
     if not isinstance(provenance, dict):
         raise TemplateError("template.json: provenance must be an object")
+    if "comfyui_template" not in provenance:
+        raise TemplateError("template.json: provenance.comfyui_template is missing")
     for key, value in cast(dict[str, Any], provenance).items():
         if key not in PROVENANCE_KEYS:
             raise TemplateError(

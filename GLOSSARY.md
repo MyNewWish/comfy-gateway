@@ -22,7 +22,7 @@
 
 **Param**: A named, typed input of a Workflow as clients see it (prompt, width, seed, images, duration, ...), with default and limits. An optional media Param (`required: false`) left unset is pruned: the nodes it binds to, and the inputs linked to them, are removed from the prompt (ADR 0006).
 
-**Predefined Template**: A curated, tested Template shipped with `cg`, set up with `cg setup template:<name>`. Its `template.json` names the Tasks it serves, a label within each Task (`fast`, `balanced`, `best_quality`), a one-line `pick_if`, a `version` used to detect updates, its `provenance` (the iv-studio graph or family and the ComfyUI official template it came from) and optionally a `manifest` seed (`min_vram_gb`, `node_packs`) written into the Manifest of each Workflow set up from it.
+**Predefined Template**: A curated, tested Template shipped with `cg`, set up with `cg setup template:<name>`. Its `template.json` names the Tasks it serves, a label within each Task (`fast`, `balanced`, `best_quality`), a one-line `pick_if`, a `version` used to detect updates, its `provenance` (the ComfyUI official template it came from and, for one ported from iv-studio, the iv-studio graph or family) and optionally a `manifest` seed (`min_vram_gb`, `node_packs`) written into the Manifest of each Workflow set up from it.
 
 **Project folder**: The user-owned, committable folder created by `cg init` holding `.env`, launch scripts and Workflows. Runs without any LLM.
 

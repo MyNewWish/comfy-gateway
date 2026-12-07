@@ -4,5 +4,8 @@
   "tasks": ["image2image"],
   "label": "fast",
   "pick_if": "you want quick 4-step edits that edit one picture or combine two under a commercial-friendly licence, and have a GPU with more than 16 GB",
-  "version": "2"
+  "version": "2",
+  "provenance": {
+    "comfyui_template": "image_qwen_image_edit_2509"
+  }
 }
