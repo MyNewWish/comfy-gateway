@@ -70,6 +70,6 @@ cd plugin/skills/comfy-setup
 claude plugin eval . --allow-tools Bash --scaffold --runs 1    # add --case <name> for one case
 ```
 
-On Windows the harness runs scaffold scripts with the first `bash` on PATH; put Git Bash first (`$env:PATH = "C:\Program Files\Git\bin;$env:PATH"`), since WSL's `bash.exe` cannot read Windows paths.
+On Windows the harness runs scaffold scripts with the first `bash` on PATH; put Git Bash first (`$env:PATH = "C:\Program Files\Git\bin;$env:PATH"`), since WSL's `bash.exe` cannot read Windows paths. The `Bash` grant also needs a sandbox for the agent's shell: where the session has none (`sandbox required but unavailable`, e.g. Windows while its sandbox is not active), the harness refuses to start the agent but still grades the empty run, so a case can score above 0 without the agent doing anything. Read the run's notes before its score; run the cases on Linux or macOS when this happens.
 
 Each case runs with and without the skill. These are real, billed model runs on your Claude account, so they are opt-in and not part of `uv run pytest` (which only tests the scaffold, in `tests/test_eval_scaffold.py`). Results go to `evals/results/` (git-ignored).
