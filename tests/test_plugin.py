@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import re
 import shlex
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -21,11 +20,6 @@ import pytest
 import comfy_gateway
 from comfy_gateway.cli import main
 from comfy_gateway.output import ExitCode
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib  # pyright: ignore[reportMissingImports]
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFESTS = REPO / ".claude-plugin"
@@ -104,11 +98,12 @@ def test_the_plugin_lists_exactly_the_skill_folders() -> None:
     assert sorted(plugin["skills"]) == sorted(f"./skills/{name}" for name in folders)
 
 
-def test_the_plugin_version_is_the_package_version() -> None:
+def test_the_plugin_carries_no_version_so_installs_track_commits() -> None:
     plugin = load(MANIFESTS / "plugin.json")
-    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    [entry] = load(MANIFESTS / "marketplace.json")["plugins"]
 
-    assert plugin["version"] == pyproject["project"]["version"]
+    assert "version" not in plugin
+    assert "version" not in entry
 
 
 def test_the_readme_links_every_shipped_skill() -> None:
