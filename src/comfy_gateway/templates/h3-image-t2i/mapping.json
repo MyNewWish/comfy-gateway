@@ -1,0 +1,82 @@
+{
+  "id": "h3-image-t2i",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "4.prompt",
+          "title": "H3 Image Conditioning"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 2048,
+      "min": 2048,
+      "max": 4096,
+      "multiple_of": 32,
+      "description": "pixels; with height from 2048 to 4096 the picture stays within the model's 4 to 16 MP",
+      "binds": [
+        {
+          "to": "4.width",
+          "title": "H3 Image Conditioning"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 2048,
+      "min": 2048,
+      "max": 4096,
+      "multiple_of": 32,
+      "description": "pixels; with width from 2048 to 4096 the picture stays within the model's 4 to 16 MP",
+      "binds": [
+        {
+          "to": "4.height",
+          "title": "H3 Image Conditioning"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "6.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 6,
+      "min": 1,
+      "max": 20,
+      "binds": [
+        {
+          "to": "6.steps",
+          "title": "KSampler"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "8",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Describe the finished picture in plain English prose, around one clear focus; long, detailed prompts (150 to 350 words) are followed closely. Open with what the picture is and what it is for, then the main people or objects and what they are doing. Give the layout before the details: how many subjects, where each one is (left/right, front/back), the viewpoint and the empty space; for dense designs name the regions first, then fill each. Show style through visible details (colour, material, light, texture, medium) rather than words like \"premium\". Keep every name, count and detail asked for. Put every word that should appear in the picture in quotes, exactly as written, with its position and line breaks; if the picture should have no text, end with \"The image contains no text, letters or numbers.\" For grids say \"2 rows and 3 columns\", not \"2x3\". There is no negative prompt: state exclusions as plain facts (\"No other people appear.\"). Do not put the aspect ratio or size in the prompt: width and height set it. 6 steps is the intended setting.",
+  "test": {
+    "overrides": {
+      "prompt": "A naturalistic photograph of a red apple on a worn wooden table, lit by soft side light from a window on the left. The image contains no text, letters or numbers.",
+      "steps": 4
+    }
+  }
+}

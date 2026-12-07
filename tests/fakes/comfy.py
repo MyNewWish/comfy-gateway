@@ -601,11 +601,24 @@ def _seed_key(prompt: dict[str, Any]) -> str:
 
 
 def _seconds(prompt: dict[str, Any]) -> float:
-    """Audio length: the first literal `seconds` input in the prompt, else 1 second."""
-    for node in prompt.values():
-        value = node.get("inputs", {}).get("seconds")
+    """Audio length: the first `seconds` input in the prompt, else 1 second.
+
+    A `seconds` linked to another node's output (MiniMax Music-3's latent takes the length the
+    text encoder planned) is that node's literal `max_duration`: the fake's songs fill their cap.
+    """
+
+    def number(value: Any) -> float | None:
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return float(value)
+        return None
+
+    for node in prompt.values():
+        value = node.get("inputs", {}).get("seconds")
+        if isinstance(value, list) and value and str(value[0]) in prompt:
+            value = prompt[str(value[0])].get("inputs", {}).get("max_duration")
+        seconds = number(value)
+        if seconds is not None:
+            return seconds
     return 1.0
 
 

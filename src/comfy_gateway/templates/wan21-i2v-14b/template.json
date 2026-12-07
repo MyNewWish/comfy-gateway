@@ -1,0 +1,13 @@
+{
+  "title": "Wan 2.1 image to video (I2V 480p 14B, step-distilled)",
+  "description": "Animate a start image into a clip of up to 5 s at 16 fps with Wan 2.1 I2V 480p 14B (fp8) and lightx2v's step-distill LoRA (6 steps). Licence: Apache-2.0 (Wan 2.1 by Wan-AI; the LoRA by lightx2v).",
+  "tasks": ["image2video"],
+  "label": "balanced",
+  "pick_if": "you want steadier motion and more detail than Wan 2.2 5B and have a 16 GB GPU and some patience",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "resources/workflows/freefield/effects/workflow.api.json (Effects app, fast preset, effect LoRA removed) @ 28440a8",
+    "comfyui_template": "image_to_video_wan"
+  },
+  "manifest": {"min_vram_gb": 20}
+}
