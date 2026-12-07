@@ -55,7 +55,9 @@ def test_without_comfy_url_serve_reports_comfy_down(
 
 
 @pytest.fixture
-def server(project_dir: Path, fake_comfy_launcher: FakeComfy) -> Iterator[str]:
+def serve_process(
+    project_dir: Path, fake_comfy_launcher: FakeComfy
+) -> Iterator[tuple[str, subprocess.Popen[str]]]:
     """`cg serve` running as its own process; ComfyUI is not running when it starts."""
     add_workflow(project_dir, "txt2img")
     logs = project_dir / "data" / "logs"
@@ -75,15 +77,36 @@ def server(project_dir: Path, fake_comfy_launcher: FakeComfy) -> Iterator[str]:
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
+        text=True,
         env={**os.environ, "PYTHONUNBUFFERED": "1"},
     )
     try:
-        yield f"http://127.0.0.1:{port}"
+        yield f"http://127.0.0.1:{port}", process
     finally:
         process.terminate()
         process.wait(timeout=20)
         if process.stdout:
             process.stdout.close()
+
+
+@pytest.fixture
+def server(serve_process: tuple[str, subprocess.Popen[str]]) -> str:
+    return serve_process[0]
+
+
+def test_serve_prints_the_test_page_url_after_serving(
+    serve_process: tuple[str, subprocess.Popen[str]],
+) -> None:
+    url, process = serve_process
+    assert process.stdout is not None
+    lines: list[str] = []
+    while not any(line.startswith("UI ") for line in lines):
+        line = process.stdout.readline()
+        assert line, f"cg serve ended without a UI line: {lines}"
+        lines.append(line.strip())
+    items = [line for line in lines if line.split(" ", 1)[0] in ("SERVING", "UI")]
+
+    assert items == [f"SERVING {url} auth=off", f"UI {url}/ui"]
 
 
 def test_serve_starts_comfyui_and_logs_the_gateway_jobs_and_comfyui_console(

@@ -9,6 +9,9 @@
   seeds seed, seed+1, ...
 - Images, speech and chat block until the Jobs finish (10 minutes); videos are
   async (`POST /v1/videos`, then `GET /v1/videos/{id}` and `/content`).
+- Beyond OpenAI's fields: `GET /v1/models/{model}` adds the Workflow's Params (JSON
+  schema), outputs and `prompt_guide`; image, video and chat responses add the
+  resolved `seed` of the (first) Job, speech the `X-Seed` header.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ from comfy_gateway.jobs import Job, JobError, JobOutput
 from comfy_gateway.server.gateway import Gateway, ServedWorkflow
 
 BLOCKING_TIMEOUT_S = 600.0
+SEED_HEADER = "X-Seed"
+"""The resolved seed of `/v1/audio/speech`, whose body is the audio itself."""
 MAX_N = 16
 
 IMAGE_FIELDS = {
@@ -156,7 +161,8 @@ def router(gateway: Gateway) -> APIRouter:
         found = [m for m in listed["data"] if m["id"] == model]
         if not found:
             raise ApiError(404, f"the model {model} does not exist", code="model_not_found")
-        return found[0]
+        workflow = gateway.workflows[model]
+        return {**found[0], **workflow.describe()}
 
     @api.post("/images/generations")
     async def generations(request: Request) -> Any:
@@ -187,7 +193,8 @@ def router(gateway: Gateway) -> APIRouter:
         (job,) = await run_n(gateway, workflow, params, 1)
         output = first_output(job, "audio")
         media = mimetypes.guess_type(output.path.name)[0] or "application/octet-stream"
-        return Response(output.path.read_bytes(), media_type=media)
+        headers = {SEED_HEADER: str(job.seed)} if job.seed is not None else None
+        return Response(output.path.read_bytes(), media_type=media, headers=headers)
 
     @api.post("/videos")
     async def create_video(request: Request) -> Any:
@@ -238,6 +245,7 @@ def router(gateway: Gateway) -> APIRouter:
             "object": "chat.completion",
             "created": int(job.submitted_at),
             "model": workflow.id,
+            "seed": job.seed,
             "choices": [
                 {
                     "index": 0,
@@ -350,12 +358,15 @@ def image_params(
     if not images and isinstance(fields.get("image"), str):
         images = [fields["image"]]
     attach_images(workflow, params, images)
-    masks = files.get("mask", [])
+    masks: list[Any] = files.get("mask", [])
+    if not masks and isinstance(fields.get("mask"), str):
+        masks = [fields["mask"]]
     if masks:
         mask_slots = workflow.params_of("mask")
         if not mask_slots:
             raise ApiError(400, f"the model {workflow.id} takes no mask")
-        params[mask_slots[0]] = base64.b64encode(masks[0]).decode()
+        mask = masks[0]
+        params[mask_slots[0]] = base64.b64encode(mask).decode() if isinstance(mask, bytes) else mask
     return params
 
 
@@ -440,7 +451,7 @@ def images_response(
             else:
                 data.append({"b64_json": base64.b64encode(output.path.read_bytes()).decode()})
     created = int(jobs[0].submitted_at) if jobs else int(time.time())
-    return {"created": created, "data": data}
+    return {"created": created, "data": data, "seed": jobs[0].seed if jobs else None}
 
 
 def file_url(request: Request, gateway: Gateway, output: JobOutput) -> str:
@@ -486,6 +497,7 @@ def video_object(job: Job, fields: dict[str, Any]) -> dict[str, Any]:
         "size": size,
         "error": error,
         "remixed_from_video_id": None,
+        "seed": job.seed,
     }
 
 

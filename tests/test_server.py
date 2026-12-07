@@ -387,10 +387,12 @@ async def test_without_a_key_every_route_refuses_a_non_loopback_host_or_origin(
     ) as http:
         models = await http.get("/v1/models")
         files = await http.get("/files/nothing.png")
+        page = await http.get("/ui")
         allowed = await http.get(f"{BASE}/v1/models", headers={"Origin": "http://localhost:3000"})
 
     assert models.status_code == 421
     assert files.status_code == 421
+    assert page.status_code == 421
     assert allowed.status_code == 200
 
 
@@ -412,5 +414,109 @@ async def test_with_a_key_every_route_needs_the_bearer_key(
             with pytest.raises(openai.AuthenticationError):
                 await bad.images.generate(model="txt2img", prompt="a")
             assert (await fetch(bad, (result.data or [])[0].url or "")).status_code == 401
+            # The static page and its Fixtures load without the key; the page then asks
+            # for it. Nothing else under /ui is open.
+            assert (await fetch(bad, f"{BASE}/ui")).status_code == 200
+            assert (await fetch(bad, f"{BASE}/ui/fixtures/image.png")).status_code == 200
+            assert (await fetch(bad, f"{BASE}/ui/fixtures/x.json")).status_code == 401
+            assert (await fetch(bad, f"{BASE}/v1/models/txt2img")).status_code == 401
     finally:
         gateway.close()
+
+
+# -- the test page (/ui) and what it relies on ---------------------------------------
+
+
+async def http_client(gateway: Gateway, **headers: str) -> httpx.AsyncClient:
+    transport = httpx.ASGITransport(app=create_app(gateway))
+    return httpx.AsyncClient(transport=transport, base_url=BASE, headers=headers, timeout=60)
+
+
+def data_url(content: bytes, mime: str = "image/png") -> str:
+    return f"data:{mime};base64,{base64.b64encode(content).decode()}"
+
+
+async def test_ui_serves_the_test_page_and_the_bundled_fixtures(gateway: Gateway) -> None:
+    async with await http_client(gateway) as http:
+        page = await http.get("/ui")
+        image = await http.get("/ui/fixtures/image.png")
+        audio = await http.get("/ui/fixtures/audio.wav")
+        other = await http.get("/ui/fixtures/job.json")
+
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    assert "<title>comfy-gateway test page</title>" in page.text
+    assert (image.status_code, image.headers["content-type"]) == (200, "image/png")
+    assert image.content == PNG
+    assert audio.status_code == 200
+    assert other.status_code == 404
+
+
+async def test_model_detail_has_params_outputs_and_prompt_guide(client: AsyncOpenAI) -> None:
+    edit = (await fetch(client, f"{BASE}/v1/models/edit")).json()
+    music = (await fetch(client, f"{BASE}/v1/models/music")).json()
+    retrieved = await client.models.retrieve("txt2img")
+
+    # The OpenAI fields are still there, next to the Workflow's description.
+    assert {k: edit[k] for k in ("id", "object", "owned_by", "kind")} == {
+        "id": "edit",
+        "object": "model",
+        "owned_by": "comfy-gateway",
+        "kind": "image_edit",
+    }
+    assert edit["untested"] is False
+    properties = edit["params"]["properties"]
+    assert properties["prompt"]["type"] == "string"
+    assert properties["image_1"]["x-param-type"] == "image"
+    assert properties["image_1"]["type"] == "string"
+    assert "x-param-type" not in properties["prompt"]
+    assert edit["outputs"] == [{"name": "image", "type": "image"}]
+    assert "prompt_guide" in edit
+    assert music["outputs"][0]["type"] == "audio"
+    assert retrieved.id == "txt2img"
+
+
+async def test_the_page_runs_every_kind_through_its_route_with_media_as_data_urls(
+    gateway: Gateway, fake_comfy: FakeComfy
+) -> None:
+    """What the page sends: JSON bodies, media Params by name as data: URLs."""
+    image = data_url(PNG)
+    async with await http_client(gateway) as http:
+        edited = await http.post(
+            "/v1/images/edits",
+            json={
+                "model": "edit",
+                "prompt": "swap them",
+                "response_format": "url",
+                "image_1": image,
+                "image_2": image,
+                "seed": 7,
+            },
+        )
+        speech = await http.post("/v1/audio/speech", json={"model": "music", "input": "drums"})
+        caption = await http.post(
+            "/v1/chat/completions",
+            json={
+                "model": "caption",
+                "messages": [{"role": "user", "content": "describe"}],
+                "image": image,
+            },
+        )
+        video = (await http.post("/v1/videos", json={"model": "clip", "prompt": "waves"})).json()
+        deadline = time.monotonic() + 30
+        while video["status"] != "completed" and time.monotonic() < deadline:
+            video = (await http.get(f"/v1/videos/{video['id']}")).json()
+            assert video["status"] != "failed"
+        content = await http.get(f"/v1/videos/{video['id']}/content")
+        shown = await http.get(edited.json()["data"][0]["url"])
+
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["seed"] == 7
+    assert shown.status_code == 200
+    assert len(fake_comfy.requests("/upload/image")) == 1  # the same image, stored once
+    assert speech.status_code == 200
+    assert int(speech.headers["X-Seed"]) >= 0
+    assert caption.status_code == 200, caption.text
+    assert caption.json()["seed"] is None  # no seed Param: nothing to report
+    assert isinstance(video["seed"], int)
+    assert content.status_code == 200

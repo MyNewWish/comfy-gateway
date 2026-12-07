@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>comfy-gateway test page</title>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e2e2dc;
+  --accent: #2f5bd3; --accent-text: #ffffff; --warn-bg: #fff4d6; --warn: #8a5a00;
+  --err-bg: #fde8e8; --err: #a12020; --ok: #1f7a3a; --sel: #eef2fc;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615; --panel: #1f1f1d; --text: #ecece8; --muted: #9c9c96; --line: #34342f;
+    --accent: #7c9cf0; --accent-text: #10131c; --warn-bg: #3a2f12; --warn: #f2c66b;
+    --err-bg: #3d1a1a; --err: #f3a0a0; --ok: #7fd39a; --sel: #252c3d;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+header {
+  display: flex; align-items: baseline; gap: 12px; padding: 14px 20px;
+  border-bottom: 1px solid var(--line); background: var(--panel);
+}
+header h1 { font-size: 16px; margin: 0; }
+header .status { color: var(--muted); font-size: 13px; }
+main { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 50px); }
+nav { border-right: 1px solid var(--line); padding: 12px 8px; background: var(--panel); }
+nav button {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+nav button:hover { background: var(--sel); }
+nav button[aria-current="true"] { background: var(--sel); font-weight: 600; }
+.kind { color: var(--muted); font-size: 12px; font-weight: 400; }
+.badge {
+  display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: 600;
+  background: var(--warn-bg); color: var(--warn);
+}
+section { padding: 20px 24px; max-width: 900px; }
+h2 { font-size: 18px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
+.guide {
+  margin: 10px 0 16px; padding: 10px 12px; border-left: 3px solid var(--accent);
+  background: var(--panel); color: var(--muted); white-space: pre-wrap;
+}
+form { display: grid; gap: 12px; }
+.field { display: grid; gap: 4px; }
+.field label { font-weight: 600; }
+.field .type { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+.hint { color: var(--muted); font-size: 12px; }
+input[type=text], input[type=number], textarea, select {
+  width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); color: var(--text); font: inherit;
+}
+textarea { min-height: 72px; resize: vertical; }
+.media { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.media .chosen { color: var(--muted); font-size: 13px; }
+button.small {
+  padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+  color: inherit; font: inherit; font-size: 13px; cursor: pointer;
+}
+.run {
+  justify-self: start; padding: 8px 22px; border: 0; border-radius: 6px; cursor: pointer;
+  background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600;
+}
+.run:disabled { opacity: .5; cursor: default; }
+.result { margin-top: 20px; display: grid; gap: 10px; }
+.result img, .result video { max-width: 100%; border-radius: 6px; border: 1px solid var(--line); }
+.result audio { width: 100%; }
+.result pre {
+  margin: 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; white-space: pre-wrap;
+}
+.meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 14px; }
+.meta b { color: var(--text); font-weight: 600; }
+.error { padding: 10px 12px; border-radius: 6px; background: var(--err-bg); color: var(--err); }
+.notice { padding: 10px 12px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); }
+.keybox { display: flex; gap: 8px; margin-top: 8px; }
+.keybox input { max-width: 360px; }
+.empty { color: var(--muted); }
+@media (max-width: 720px) {
+  main { grid-template-columns: 1fr; }
+  nav { border-right: 0; border-bottom: 1px solid var(--line); }
+  section { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>comfy-gateway</h1>
+  <span class="status" id="status">Loading Workflows…</span>
+</header>
+<main>
+  <nav id="list" aria-label="Workflows"></nav>
+  <section id="detail"><p class="empty">Pick a Workflow to try it.</p></section>
+</main>
+<script>
+"use strict";
+const FIXTURES = { image: "image.png", mask: "mask.png", audio: "audio.wav" };
+const ROUTE_KINDS = ["image", "video", "audio", "text"];
+const $ = (sel) => document.querySelector(sel);
+let models = [];
+let current = null;
+let media = {};
+let running = false;
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value !== undefined && value !== null && value !== false) node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child !== null && child !== undefined) node.append(child);
+  }
+  return node;
+}
+
+function getKey() {
+  try { return sessionStorage.getItem("cg-key") || ""; } catch { return ""; }
+}
+function setKey(value) {
+  try { sessionStorage.setItem("cg-key", value); } catch { /* storage blocked */ }
+}
+
+class ApiFailure extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function api(path, options = {}) {
+  const headers = Object.assign({}, options.headers || {});
+  const key = getKey();
+  if (key) headers.Authorization = "Bearer " + key;
+  const response = await fetch(path, Object.assign({}, options, { headers }));
+  if (response.ok) return response;
+  let message = response.statusText;
+  try {
+    const body = await response.json();
+    message = (body.error && body.error.message) || JSON.stringify(body);
+  } catch { /* not JSON */ }
+  if (response.status === 401) askForKey();
+  throw new ApiFailure(response.status, message);
+}
+
+function askForKey() {
+  const input = el("input", { type: "password", placeholder: "GATEWAY_API_KEY", "aria-label": "API key" });
+  const save = () => { setKey(input.value.trim()); load(); };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+  $("#detail").replaceChildren(
+    el("div", { class: "notice" }, "This server needs its API key (GATEWAY_API_KEY in the Project's .env). ",
+      "It is kept for this browser tab only."),
+    el("div", { class: "keybox" }, input, el("button", { class: "small", type: "button", onclick: save }, "Use key")),
+  );
+  input.focus();
+}
+
+async function load() {
+  $("#status").textContent = "Loading Workflows…";
+  try {
+    const listed = await (await api("/v1/models")).json();
+    models = listed.data.sort((a, b) => a.id.localeCompare(b.id));
+    $("#status").textContent = models.length + " Workflow" + (models.length === 1 ? "" : "s") + " served";
+    renderList();
+    if (models.length === 0) {
+      $("#detail").replaceChildren(el("p", { class: "empty" }, "No Workflow is served. Set one up with cg setup, then restart cg serve."));
+    } else if (!current || !models.some((m) => m.id === current.id)) {
+      $("#detail").replaceChildren(el("p", { class: "empty" }, "Pick a Workflow to try it."));
+    }
+  } catch (error) {
+    if (error.status === 503) {
+      $("#status").textContent = "ComfyUI is starting or down; retrying…";
+      setTimeout(load, 3000);
+    } else if (error.status !== 401) {
+      $("#status").textContent = "Could not list Workflows: " + error.message;
+    }
+  }
+}
+
+function renderList() {
+  $("#list").replaceChildren(...models.map((m) => el("button", {
+    type: "button", "aria-current": current && current.id === m.id ? "true" : "false",
+    onclick: () => select(m.id),
+  }, el("span", {}, m.id, " ", el("span", { class: "kind" }, m.kind)),
+     m.untested ? el("span", { class: "badge", title: "No Test run has passed yet" }, "untested") : null)));
+}
+
+async function select(id) {
+  try {
+    current = await (await api("/v1/models/" + encodeURIComponent(id))).json();
+  } catch (error) {
+    $("#detail").replaceChildren(el("div", { class: "error" }, error.message));
+    return;
+  }
+  media = {};
+  renderList();
+  renderDetail();
+}
+
+function routeKind(model) {
+  if (ROUTE_KINDS.includes(model.kind)) return model.kind;
+  const output = (model.outputs || []).find((o) => ROUTE_KINDS.includes(o.type));
+  return output ? output.type : null;
+}
+
+function renderDetail() {
+  const model = current;
+  const props = model.params.properties || {};
+  const required = new Set(model.params.required || []);
+  const kind = routeKind(model);
+  const fields = Object.entries(props).map(([name, schema]) => field(name, schema, required.has(name)));
+  const run = el("button", { class: "run", type: "submit", disabled: !kind }, "Run");
+  const form = el("form", { onsubmit: (e) => { e.preventDefault(); runJob(form, run); } }, fields,
+    kind ? null : el("div", { class: "notice" },
+      "No route serves this Workflow's outputs (" + (model.outputs || []).map((o) => o.type).join(", ") + ")."),
+    run);
+  $("#detail").replaceChildren(
+    el("h2", {}, model.id, model.untested ? el("span", { class: "badge" }, "untested") : null),
+    el("div", { class: "meta" }, el("span", {}, "kind ", el("b", {}, model.kind)),
+      el("span", {}, "outputs ", el("b", {}, (model.outputs || []).map((o) => o.name + " (" + o.type + ")").join(", ") || "none"))),
+    model.prompt_guide ? el("div", { class: "guide" }, model.prompt_guide) : null,
+    form,
+    el("div", { class: "result", id: "result" }),
+  );
+}
+
+function field(name, schema, isRequired) {
+  const id = "p-" + name;
+  const mediaType = schema["x-param-type"];
+  const hint = schema.description ? el("div", { class: "hint" }, schema.description) : null;
+  const typeLabel = el("span", { class: "type" }, (mediaType || schema.type) + (isRequired ? ", required" : ""));
+  const label = el("label", { for: id }, name, typeLabel);
+  if (mediaType) return el("div", { class: "field" }, label, mediaInput(name, mediaType, id, isRequired), hint);
+  let input;
+  const derived = (schema.description || "").includes("derived from");
+  const random = (schema.description || "").includes("random value");
+  if (schema.enum) {
+    const options = schema.enum.map((v) => el("option", { value: JSON.stringify(v), selected: v === schema.default }, String(v)));
+    if (!isRequired && schema.default === undefined) options.unshift(el("option", { value: "" }, "(unset)"));
+    input = el("select", { id, name, "data-kind": "json" }, options);
+  } else if (schema.type === "boolean") {
+    input = el("select", { id, name, "data-kind": "json" },
+      schema.default === undefined ? el("option", { value: "" }, "(unset)") : null,
+      el("option", { value: "true", selected: schema.default === true }, "true"),
+      el("option", { value: "false", selected: schema.default === false }, "false"));
+  } else if (schema.type === "integer" || schema.type === "number") {
+    const step = schema.multipleOf || (schema.type === "integer" ? 1 : "any");
+    input = el("input", {
+      id, name, type: "number", "data-kind": schema.type, step, min: schema.minimum, max: schema.maximum,
+      value: schema.default, placeholder: random ? "random" : derived ? "derived" : "",
+    });
+  } else if (name.includes("prompt")) {
+    input = el("textarea", { id, name, "data-kind": "string" });
+    input.value = schema.default || "";
+  } else {
+    input = el("input", { id, name, type: "text", "data-kind": "string", value: schema.default });
+  }
+  return el("div", { class: "field" }, label, input, hint);
+}
+
+function mediaInput(name, type, id, isRequired) {
+  const fixture = FIXTURES[type];
+  const chosen = el("span", { class: "chosen" });
+  const file = el("input", { id, type: "file", accept: type === "mask" ? "image/*" : type + "/*" });
+  const show = () => {
+    const value = media[name];
+    chosen.textContent = value ? "Using " + value.label : "Not set";
+  };
+  file.addEventListener("change", () => {
+    if (file.files[0]) media[name] = { blob: file.files[0], label: file.files[0].name };
+    show();
+  });
+  const useSample = async () => {
+    const response = await fetch("/ui/fixtures/" + fixture);
+    media[name] = { blob: await response.blob(), label: "sample " + fixture };
+    file.value = "";
+    show();
+  };
+  const clear = () => { delete media[name]; file.value = ""; show(); };
+  if (fixture && isRequired) useSample(); else show();
+  return el("div", { class: "media" }, file,
+    fixture ? el("button", { class: "small", type: "button", onclick: useSample }, "Use sample") : null,
+    el("button", { class: "small", type: "button", onclick: clear }, "Clear"),
+    chosen);
+}
+
+function dataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function collect(form) {
+  const values = {};
+  for (const input of form.querySelectorAll("[name]")) {
+    const raw = input.value.trim();
+    if (raw === "") continue;
+    const kind = input.dataset.kind;
+    if (kind === "json") values[input.name] = JSON.parse(raw);
+    else if (kind === "integer" || kind === "number") values[input.name] = Number(raw);
+    else values[input.name] = input.value;
+  }
+  for (const [name, value] of Object.entries(media)) values[name] = await dataUrl(value.blob);
+  return values;
+}
+
+async function blobUrl(path) {
+  return URL.createObjectURL(await (await api(path)).blob());
+}
+
+async function runJob(form, button) {
+  if (running) return;
+  running = true;
+  button.disabled = true;
+  const model = current;
+  const result = $("#result");
+  const meta = el("div", { class: "meta" }, "Running…");
+  result.replaceChildren(meta);
+  const started = performance.now();
+  const elapsed = () => ((performance.now() - started) / 1000).toFixed(1) + " s";
+  let stage = "Running…";
+  const tick = setInterval(() => { if (!meta.dataset.done) meta.textContent = stage + " " + elapsed(); }, 250);
+  try {
+    const values = await collect(form);
+    const { prompt, ...rest } = values;
+    const shown = await ({ image: runImage, video: runVideo, audio: runAudio, text: runText })[routeKind(model)](
+      model, prompt, rest, (text) => { stage = text; });
+    meta.dataset.done = "1";
+    meta.replaceChildren(
+      el("span", {}, "seed ", el("b", {}, shown.seed === null || shown.seed === undefined ? "none" : String(shown.seed))),
+      el("span", {}, "time ", el("b", {}, elapsed())),
+      ...(shown.job ? [el("span", {}, "job ", el("b", {}, shown.job))] : []));
+    result.append(...shown.nodes);
+  } catch (error) {
+    meta.dataset.done = "1";
+    meta.replaceChildren(el("span", {}, "failed after ", el("b", {}, elapsed())));
+    const status = error.status ? "HTTP " + error.status + ": " : "";
+    result.append(el("div", { class: "error" }, status + error.message));
+  } finally {
+    clearInterval(tick);
+    running = false;
+    button.disabled = false;
+  }
+}
+
+function post(path, body) {
+  return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+async function runImage(model, prompt, rest) {
+  const takesImages = Object.values(model.params.properties || {}).some((s) => s["x-param-type"] === "image");
+  const path = takesImages ? "/v1/images/edits" : "/v1/images/generations";
+  const body = await (await post(path, { model: model.id, prompt, response_format: "url", ...rest })).json();
+  const nodes = await Promise.all(body.data.map(async (d) => el("img", { src: await blobUrl(d.url), alt: "output" })));
+  return { seed: body.seed, nodes };
+}
+
+async function runVideo(model, prompt, rest, progress) {
+  let video = await (await post("/v1/videos", { model: model.id, prompt, ...rest })).json();
+  while (video.status === "queued" || video.status === "in_progress") {
+    progress(video.status + " " + video.progress + "%");
+    await new Promise((r) => setTimeout(r, 1500));
+    video = await (await api("/v1/videos/" + video.id)).json();
+  }
+  if (video.status !== "completed") throw new Error((video.error && video.error.message) || "the video " + video.status);
+  const src = await blobUrl("/v1/videos/" + video.id + "/content");
+  return { seed: video.seed, job: video.id, nodes: [el("video", { src, controls: true, loop: true, autoplay: true, muted: true })] };
+}
+
+async function runAudio(model, prompt, rest) {
+  const response = await post("/v1/audio/speech", { model: model.id, input: prompt, ...rest });
+  const seed = response.headers.get("X-Seed");
+  const src = URL.createObjectURL(await response.blob());
+  return { seed, nodes: [el("audio", { src, controls: true })] };
+}
+
+async function runText(model, prompt, rest) {
+  const messages = [{ role: "user", content: prompt || "" }];
+  const body = await (await post("/v1/chat/completions", { model: model.id, messages, ...rest })).json();
+  return { seed: body.seed, nodes: [el("pre", {}, body.choices[0].message.content)] };
+}
+
+load();
+</script>
+</body>
+</html>
