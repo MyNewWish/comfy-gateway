@@ -1,0 +1,12 @@
+{
+  "title": "MOSS-Image text to image",
+  "description": "Text-to-image with OpenMOSS's MOSS-Image 5B SFT (int8), a Qwen3.5 9B text encoder and the small FLUX.2 VAE: 25 steps with real CFG and a negative prompt. Reads long scene descriptions and renders long text. Licence: Apache-2.0.",
+  "tasks": ["text2image"],
+  "label": "balanced",
+  "pick_if": "you want long, detailed prompts followed closely, lots of legible text in the picture, or a negative prompt, and can wait for 25 steps",
+  "version": "1",
+  "provenance": {
+    "iv_studio": "src/service/images.js imageGraph, family moss, mode generate, at defaults @ 28440a8",
+    "comfyui_template": "image_moss_image_t2i"
+  }
+}

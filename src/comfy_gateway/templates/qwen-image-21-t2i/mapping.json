@@ -1,0 +1,92 @@
+{
+  "id": "qwen-image-21-t2i",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "5.prompt",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "6.width",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "6.height",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "7.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 25,
+      "min": 1,
+      "max": 50,
+      "binds": [
+        {
+          "to": "7.steps",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "batch_size": {
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "binds": [
+        {
+          "to": "6.batch_size",
+          "title": "Empty Latent"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "9",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "Write one long English paragraph (Chinese also works) describing the finished picture as an observer looking at it, about 400 words even for a short idea: invent the rest of the frame. Open with \"The image is a <vertical / wide / square> <style> <photograph / poster / illustration> of <subject>, <background and palette>.\", then the background, then walk the frame (top, left, centre, right, bottom; or, for one subject, pose, face, each garment, what it holds) with positional phrases such as \"On the right side of the frame, ...\". Put every legible string in straight double quotes, character for character, saying where it sits and its weight, colour, case and size; describe a line break as a second line; call text not meant to be read blurred. Give the lighting its own sentence (\"The lighting is ...\": source, direction, shadows) and close with one \"The overall composition ...\" sentence. Name colours with a modifier (deep navy) and materials (brushed metal); present tense, third person. Avoid quality boosters (\"masterpiece\", \"8K\"), instructions to the model (\"create\", \"make sure\"), ratios or pixel sizes, and brands you were not given. There is no negative prompt (CFG 1): state what you want. 25 steps is the intended setting; up to 2048x2048 is native.",
+  "test": {
+    "overrides": {
+      "prompt": "The image is a square flat-vector poster of a red fox sitting in a snowy pine forest at dusk, with a deep navy and warm orange palette. A bold cream headline across the top reads \"WINTER FOX\". The lighting is soft low light from the left. The overall composition is balanced and calm.",
+      "steps": 8
+    }
+  }
+}

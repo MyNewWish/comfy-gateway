@@ -1,0 +1,588 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "minimax_h3_image_pruned_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "_meta": {
+      "title": "Load Diffusion Model"
+    }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_int4_convrot.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "Load Text Encoder"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_image_vae_fp16.safetensors"
+    },
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "4": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "11",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Canvas Size"
+    }
+  },
+  "5": {
+    "class_type": "MiniMaxH3ImageConditioning",
+    "inputs": {
+      "clip": [
+        "2",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ],
+      "prompt": "The target image shows <Picture 1>.",
+      "width": [
+        "4",
+        0
+      ],
+      "height": [
+        "4",
+        1
+      ],
+      "images.image_1": [
+        "11",
+        0
+      ],
+      "images.image_2": [
+        "13",
+        0
+      ],
+      "images.image_3": [
+        "15",
+        0
+      ],
+      "images.image_4": [
+        "17",
+        0
+      ],
+      "images.image_5": [
+        "19",
+        0
+      ],
+      "images.image_6": [
+        "21",
+        0
+      ],
+      "images.image_7": [
+        "23",
+        0
+      ],
+      "images.image_8": [
+        "25",
+        0
+      ],
+      "images.image_9": [
+        "27",
+        0
+      ],
+      "images.image_10": [
+        "29",
+        0
+      ],
+      "images.image_11": [
+        "31",
+        0
+      ],
+      "images.image_12": [
+        "33",
+        0
+      ],
+      "images.image_13": [
+        "35",
+        0
+      ],
+      "images.image_14": [
+        "37",
+        0
+      ],
+      "images.image_15": [
+        "39",
+        0
+      ],
+      "images.image_16": [
+        "41",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "H3 Image Conditioning"
+    }
+  },
+  "6": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "5",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Empty Negative"
+    }
+  },
+  "7": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "seed": 42,
+      "steps": 6,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "positive": [
+        "5",
+        0
+      ],
+      "negative": [
+        "6",
+        0
+      ],
+      "latent_image": [
+        "5",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "KSampler"
+    }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "7",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "8",
+        0
+      ],
+      "filename_prefix": "cg/h3-image-edit"
+    },
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "10": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_1.png"
+    },
+    "_meta": {
+      "title": "Image 1"
+    }
+  },
+  "11": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "10",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 1"
+    }
+  },
+  "12": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_2.png"
+    },
+    "_meta": {
+      "title": "Image 2"
+    }
+  },
+  "13": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "12",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 2"
+    }
+  },
+  "14": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_3.png"
+    },
+    "_meta": {
+      "title": "Image 3"
+    }
+  },
+  "15": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "14",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 3"
+    }
+  },
+  "16": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_4.png"
+    },
+    "_meta": {
+      "title": "Image 4"
+    }
+  },
+  "17": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "16",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 4"
+    }
+  },
+  "18": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_5.png"
+    },
+    "_meta": {
+      "title": "Image 5"
+    }
+  },
+  "19": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "18",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 5"
+    }
+  },
+  "20": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_6.png"
+    },
+    "_meta": {
+      "title": "Image 6"
+    }
+  },
+  "21": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "20",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 6"
+    }
+  },
+  "22": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_7.png"
+    },
+    "_meta": {
+      "title": "Image 7"
+    }
+  },
+  "23": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "22",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 7"
+    }
+  },
+  "24": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_8.png"
+    },
+    "_meta": {
+      "title": "Image 8"
+    }
+  },
+  "25": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "24",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 8"
+    }
+  },
+  "26": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_9.png"
+    },
+    "_meta": {
+      "title": "Image 9"
+    }
+  },
+  "27": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "26",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 9"
+    }
+  },
+  "28": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_10.png"
+    },
+    "_meta": {
+      "title": "Image 10"
+    }
+  },
+  "29": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "28",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 10"
+    }
+  },
+  "30": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_11.png"
+    },
+    "_meta": {
+      "title": "Image 11"
+    }
+  },
+  "31": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "30",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 11"
+    }
+  },
+  "32": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_12.png"
+    },
+    "_meta": {
+      "title": "Image 12"
+    }
+  },
+  "33": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "32",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 12"
+    }
+  },
+  "34": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_13.png"
+    },
+    "_meta": {
+      "title": "Image 13"
+    }
+  },
+  "35": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "34",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 13"
+    }
+  },
+  "36": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_14.png"
+    },
+    "_meta": {
+      "title": "Image 14"
+    }
+  },
+  "37": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "36",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 14"
+    }
+  },
+  "38": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_15.png"
+    },
+    "_meta": {
+      "title": "Image 15"
+    }
+  },
+  "39": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "38",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 15"
+    }
+  },
+  "40": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "image_16.png"
+    },
+    "_meta": {
+      "title": "Image 16"
+    }
+  },
+  "41": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "40",
+        0
+      ],
+      "upscale_method": "area",
+      "megapixels": 4,
+      "resolution_steps": 32
+    },
+    "_meta": {
+      "title": "Scale Image 16"
+    }
+  }
+}
