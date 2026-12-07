@@ -29,15 +29,11 @@
       "default": 60,
       "min": 5,
       "max": 300,
-      "description": "seconds of audio; the song itself ends when its lyrics do, so write enough lyrics to fill it",
+      "description": "the longest the song may last, in seconds; the song ends with its lyrics, so short lyrics give a shorter song",
       "binds": [
         {
           "to": "4.max_duration",
           "title": "Caption and Lyrics"
-        },
-        {
-          "to": "6.seconds",
-          "title": "Empty Music Latent"
         }
       ]
     },
@@ -77,7 +73,7 @@
       "name": "audio"
     }
   ],
-  "prompt_guide": "MiniMax Music-3 writes full songs with clearly sung words. prompt is the style caption, written as prose rather than tags: genre, tempo feel, instruments, the voice and how it sings, mood and how the song builds (\"Warm neo-soul, slow and loose. Live drums behind the beat, Rhodes chords, round bass. A soft female lead vocal, close and breathy. Late night, intimate.\"). Put the words to sing in lyrics, one sung line per line, and mark the parts with tags on their own lines: [Intro], [Verse], [Chorus], [Bridge], [Instrumental], [Outro]; the tags shape the song, the words carry its mood. Use \"[Instrumental]\" alone for no vocals. The song's length follows its lyrics: duration is the length of the audio in seconds (up to 300), so write full verses and choruses to fill it; a song whose lyrics end early fades into a quiet tail. The same Params and seed give the same song; a new seed gives a new take.",
+  "prompt_guide": "MiniMax Music-3 writes full songs with clearly sung words. prompt is the style caption, written as prose rather than tags: genre, tempo feel, instruments, the voice and how it sings, mood and how the song builds (\"Warm neo-soul, slow and loose. Live drums behind the beat, Rhodes chords, round bass. A soft female lead vocal, close and breathy. Late night, intimate.\"). Put the words to sing in lyrics, one sung line per line, and mark the parts with tags on their own lines: [Intro], [Verse], [Chorus], [Bridge], [Instrumental], [Outro]; the tags shape the song, the words carry its mood. Use \"[Instrumental]\" alone for no vocals. The song's length follows its lyrics: duration is only the longest it may last (5 to 300 seconds), and the model ends the song earlier when its lyrics run out, so write full verses and choruses to fill the length you want. The same Params and seed give the same song; a new seed gives a new take.",
   "test": {
     "overrides": {
       "prompt": "Upbeat synth pop, bright pads, punchy drums, a clear female lead vocal, catchy and energetic.",

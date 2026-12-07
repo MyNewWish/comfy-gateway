@@ -62,7 +62,10 @@
   "6": {
     "class_type": "EmptyMiniMaxMusic3LatentAudio",
     "inputs": {
-      "seconds": 60.0,
+      "seconds": [
+        "4",
+        1
+      ],
       "batch_size": 1
     },
     "_meta": {

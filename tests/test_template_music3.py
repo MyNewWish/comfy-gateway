@@ -38,9 +38,11 @@ def test_music3_standard_test_run_makes_a_30_second_song_from_its_caption_and_ly
     encode = _inputs_of(first, "MiniMaxMusic3TextEncode")
     assert encode["caption"] == overrides["prompt"]
     assert encode["lyrics"] == overrides["lyrics"]
-    # The standard audio level asks for 30 s: the cap on the planned song and the latent's length.
+    # The standard audio level asks for 30 s: the cap on the song the encoder plans. The latent
+    # takes the planned length from the encoder, as iv-studio and ComfyUI's template wire it, and
+    # the test lyrics are long enough that the cap decides it.
     assert encode["max_duration"] == 30
-    assert _inputs_of(first, "EmptyMiniMaxMusic3LatentAudio")["seconds"] == 30
+    assert _inputs_of(first, "EmptyMiniMaxMusic3LatentAudio")["seconds"] == ["4", 1]
     # One seed drives both the song's plan and the DiT's noise, and the second run changes it.
     sampler = _inputs_of(first, "KSampler")
     assert encode["seed"] == sampler["seed"]
@@ -56,7 +58,7 @@ def test_music3_quick_test_run_uses_fewer_steps_and_a_5_second_song(
     )
 
     first = submitted(fake_comfy)[0]
-    assert _inputs_of(first, "EmptyMiniMaxMusic3LatentAudio")["seconds"] == 5
+    assert _inputs_of(first, "MiniMaxMusic3TextEncode")["max_duration"] == 5
     assert _inputs_of(first, "KSampler")["steps"] < 30
 
 
