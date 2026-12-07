@@ -1,6 +1,6 @@
 {
   "name": "comfy-gateway",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "comfy-setup and comfy-serve agent skills that drive the comfy-gateway `cg` CLI: set up ComfyUI workflows, then serve them as an OpenAI-compatible API and MCP server.",
   "author": {
     "name": "MyNewWish"
