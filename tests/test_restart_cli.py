@@ -1,6 +1,7 @@
 """`cg restart`: Manager reboot first, kill + relaunch otherwise, never over a queued prompt."""
 
 import json
+import uuid
 from pathlib import Path
 
 import pytest
@@ -65,7 +66,7 @@ def test_restart_is_refused_while_a_prompt_is_queued_unless_forced(
 ) -> None:
     fake_comfy.configure(paused=True)
     graph = json.loads((FIXTURES / "txt2img.json").read_text())
-    ComfyClient(fake_comfy.url).submit(graph, client_id="someone-else", prompt_id="theirs")
+    ComfyClient(fake_comfy.url).submit(graph, client_id="someone-else", prompt_id=str(uuid.uuid4()))
     before = fake_comfy.pid
 
     refused = main(["restart"])
