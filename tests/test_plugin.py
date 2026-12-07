@@ -111,6 +111,15 @@ def test_the_plugin_version_is_the_package_version() -> None:
     assert plugin["version"] == pyproject["project"]["version"]
 
 
+def test_the_readme_links_every_shipped_skill() -> None:
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    links = set(re.findall(r"\]\(([^)\s]+)\)", readme))
+    shipped = {path.relative_to(REPO).as_posix() for path in SKILLS_DIR.glob("*/SKILL.md")}
+
+    assert shipped
+    assert shipped - links == set()
+
+
 def test_the_skills_folder_holds_no_symlinks() -> None:
     assert not [path for path in SKILLS_DIR.rglob("*") if path.is_symlink()]
 

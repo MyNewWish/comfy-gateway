@@ -16,7 +16,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Development commands
 
-Python package managed with `uv` (see README). Before finishing a change, run:
+Python package managed with `uv` (see `docs/development.md`). Before finishing a change, run:
 
 - `uv run ruff check` and `uv run ruff format --check`: lint and formatting
 - `uv run pyright`: type checking (strict for `src/comfy_gateway`)
