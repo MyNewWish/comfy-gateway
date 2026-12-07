@@ -1,0 +1,105 @@
+{
+  "id": "sdxl-t2i",
+  "kind": "image",
+  "params": {
+    "prompt": {
+      "type": "string",
+      "required": true,
+      "binds": [
+        {
+          "to": "2.text",
+          "title": "Prompt"
+        }
+      ]
+    },
+    "negative_prompt": {
+      "type": "string",
+      "default": "blurry, low quality, worst quality, watermark, text, deformed hands",
+      "binds": [
+        {
+          "to": "3.text",
+          "title": "Negative Prompt"
+        }
+      ]
+    },
+    "width": {
+      "type": "int",
+      "default": 1024,
+      "min": 512,
+      "max": 2048,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "4.width",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "height": {
+      "type": "int",
+      "default": 1024,
+      "min": 512,
+      "max": 2048,
+      "multiple_of": 32,
+      "binds": [
+        {
+          "to": "4.height",
+          "title": "Empty Latent"
+        }
+      ]
+    },
+    "seed": {
+      "type": "int",
+      "default": "random",
+      "min": 0,
+      "max": 9007199254740991,
+      "binds": [
+        {
+          "to": "5.seed",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "steps": {
+      "type": "int",
+      "default": 30,
+      "min": 1,
+      "max": 60,
+      "binds": [
+        {
+          "to": "5.steps",
+          "title": "KSampler"
+        }
+      ]
+    },
+    "batch_size": {
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "binds": [
+        {
+          "to": "4.batch_size",
+          "title": "Empty Latent"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "node": "7",
+      "type": "image",
+      "name": "image"
+    }
+  ],
+  "prompt_guide": "SDXL base reads short comma-separated phrases best through two CLIP encoders that take about 75 tokens at a time, and the first chunk counts most: keep the important things in the first 75 tokens (roughly 50 words). Order: medium and shot first (\"photo of\", \"cinematic still of\", \"oil painting of\"), then the subject with its key attributes and action, then setting, lighting, camera or lens words if photographic, then colour and mood; 30 to 60 words in all. Example: cinematic photo of a young woman in a yellow raincoat on a rainy neon-lit street at night, looking over her shoulder, wet asphalt reflections, pink and teal neon, shallow depth of field, 85mm lens, film grain. Weight only the one or two things the picture keeps missing with (word:1.2) or (word:0.8), staying between 0.7 and 1.4; escape literal brackets as \\( \\). SDXL is weak at spelled text, counting, hands and complex layouts: ask for at most one short word in quotes, e.g. a neon sign that says \"OPEN\", and use another model for real lettering. negative_prompt is used (CFG 6): keep the default or add a few tags for real risks in this picture (extra fingers when hands show, people for an empty place); long negatives dull the picture. Avoid long prose, burying the subject after 75 tokens, weights above 1.5, and contradicting tags. Native size is about 1 MP (1024x1024, or e.g. 1216x832 for landscape).",
+  "test": {
+    "overrides": {
+      "prompt": "photo of a ceramic mug of coffee on a windowsill, soft morning light, shallow depth of field",
+      "negative_prompt": "blurry, low quality, worst quality, watermark, text",
+      "width": 768,
+      "height": 768,
+      "steps": 12
+    }
+  }
+}
