@@ -193,6 +193,11 @@ def package_requirement(reporter: Reporter) -> str:
     return f"{PACKAGE}=={__version__}"
 
 
+def running_commit() -> str | None:
+    """The git commit of the comfy-gateway code running now, if known."""
+    return _installed_commit() or _git("rev-parse", "HEAD")
+
+
 def _installed_commit() -> str | None:
     try:
         text = distribution(PACKAGE).read_text("direct_url.json")

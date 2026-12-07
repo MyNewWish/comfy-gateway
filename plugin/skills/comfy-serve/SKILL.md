@@ -9,6 +9,10 @@ You drive serving through `cg` commands only. Each command prints one item per l
 
 Run every `cg` command from the Project folder, prefixed with `uv run`. No Project folder or no Workflow yet: use the comfy-setup skill first.
 
+## 0. Check the gateway version
+
+Every conversation, before any other `cg` command, run `cg version`. A Project pins comfy-gateway to the commit that created it, and this skill needs `skill_api=1` or higher. When the `VERSION` line shows less, or the command fails (older `cg` has no `version` command), update without asking: from the Project folder run `uvx --refresh --from git+https://github.com/MyNewWish/comfy-gateway cg update`, tell the user the old and new pin from its `UPDATED` line (Workflows and `.env` are kept), and run `cg version` again. `UPDATE_FAILED`: relay `detail=`; a running `cg serve` can lock the Project's files on Windows, so after the user agrees, stop the server you started in the background (or the user stops theirs), then retry once. `VENDORED`: relay `detail=`.
+
 ## 1. Check what will be served
 
 `cg validate` checks every Workflow against the running ComfyUI.
