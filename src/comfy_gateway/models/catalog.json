@@ -228,10 +228,7 @@
    "url": "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/02f0d3eefb59528799653d16735818801177ef1f/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
    "size": 9350798360,
    "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
-   "alt": [
-    "qwen3vl_4b_fp8_scaled.safetensors"
-   ],
-   "label": "Qwen3-VL 8B describer (writes Replace's prompts)",
+   "label": "Qwen3-VL 8B text encoder (Qwen-Image 2.1; the 4B does not work for it) and describer",
    "loader": "CLIPLoader.clip_name"
   },
   {
@@ -820,6 +817,7 @@
    "dest": "diffusion_models/Flux 3",
    "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/resolve/9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
    "size": 5827874779,
+   "sha256": "847d8933548afd93df4af2cac2498e70891bf28d9dae06d695f536992e168fe2",
    "accept": [
     "^flux3[-_]image[-_]klein"
    ],
