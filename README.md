@@ -7,6 +7,8 @@
 
 Your local ComfyUI, callable from any agent or script.
 
+[![Watch the 1:42 intro video on YouTube](docs/media/intro-thumbnail.png)](https://youtu.be/TckCDiyJIS4)
+
 comfy-gateway turns ComfyUI workflows into Workflows with a clean interface, then serves them as an OpenAI-compatible API and an MCP server. Ask your coding agent for a text-to-video Workflow and it compares the Templates that fit your GPU, downloads the models, asks before installing anything that can run code, and checks the result with a Test run. Then generate images, video and audio from Claude Code, Claude Desktop, Codex, Cursor or an OpenAI SDK script.
 
 ## Installation
