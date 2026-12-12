@@ -79,6 +79,70 @@
           "title": "KSampler"
         }
       ]
+    },
+    "keyscale": {
+      "type": "string",
+      "default": "E minor",
+      "enum": [
+        "C major",
+        "C# major",
+        "Db major",
+        "D major",
+        "D# major",
+        "Eb major",
+        "E major",
+        "F major",
+        "F# major",
+        "Gb major",
+        "G major",
+        "G# major",
+        "Ab major",
+        "A major",
+        "A# major",
+        "Bb major",
+        "B major",
+        "C minor",
+        "C# minor",
+        "Db minor",
+        "D minor",
+        "D# minor",
+        "Eb minor",
+        "E minor",
+        "F minor",
+        "F# minor",
+        "Gb minor",
+        "G minor",
+        "G# minor",
+        "Ab minor",
+        "A minor",
+        "A# minor",
+        "Bb minor",
+        "B minor"
+      ],
+      "description": "musical key; nursery rhymes and most traditional tunes are major",
+      "binds": [
+        {
+          "to": "3.keyscale",
+          "title": "Tags and Lyrics"
+        }
+      ]
+    },
+    "timesignature": {
+      "type": "string",
+      "default": "4",
+      "enum": [
+        "2",
+        "3",
+        "4",
+        "6"
+      ],
+      "description": "beats per bar",
+      "binds": [
+        {
+          "to": "3.timesignature",
+          "title": "Tags and Lyrics"
+        }
+      ]
     }
   },
   "outputs": [
@@ -88,7 +152,7 @@
       "name": "audio"
     }
   ],
-  "prompt_guide": "prompt is a comma-separated style description, not a sentence about the song: genre, sub-genre, instruments, mood, tempo feel, vocal type and production (\"lo-fi hip hop, dusty drums, mellow Rhodes, vinyl crackle, no vocals\"). Put the words to sing in lyrics, one line per sung line, with section tags such as [Verse], [Chorus], [Bridge], [Outro]; use \"[Instrumental]\" for no vocals. Set duration in seconds and bpm to match the style.",
+  "prompt_guide": "prompt is a comma-separated style description, not a sentence about the song: genre, sub-genre, instruments, mood, tempo feel, vocal type and production (\"lo-fi hip hop, dusty drums, mellow Rhodes, vinyl crackle, no vocals\"). Put the words to sing in lyrics, one line per sung line, with section tags such as [Verse], [Chorus], [Bridge], [Outro]; use \"[Instrumental]\" for no vocals. Set duration in seconds and bpm to match the style. Set keyscale to the song's key and timesignature to its beats per bar; a traditional tune comes out right far more often in its usual key with the tune named in prompt (\"traditional Old MacDonald melody\", E major, 96 bpm), and leaps to a different melody in the wrong key.",
   "test": {
     "overrides": {
       "prompt": "upbeat synth pop, bright pads, punchy drums",
