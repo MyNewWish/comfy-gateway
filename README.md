@@ -1,5 +1,10 @@
 # comfy-gateway
 
+> [!WARNING]
+> **comfy-gateway is deprecated. Use [ComfyUI-Workflow-Endpoints](https://github.com/MyNewWish/ComfyUI-Workflow-Endpoints) instead.**
+>
+> comfy-gateway lets an AI agent drive the setup, so if it is misused, the agent may install packages you don't want. ComfyUI-Workflow-Endpoints is a new project that covers similar ground: installing templates and their models, and calling them through an API and an MCP server. It is a ComfyUI custom node that adds no Python package dependencies.
+
 [![CI](https://github.com/MyNewWish/comfy-gateway/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MyNewWish/comfy-gateway/actions/workflows/ci.yml)
 
 > [!NOTE]
@@ -12,6 +17,8 @@ Your local ComfyUI, callable from any agent or script.
 comfy-gateway turns ComfyUI workflows into Workflows with a clean interface, then serves them as an OpenAI-compatible API and an MCP server. Ask your coding agent for a text-to-video Workflow and it compares the Templates that fit your GPU, downloads the models, asks before installing anything that can run code, and checks the result with a Test run. Then generate images, video and audio from Claude Code, Claude Desktop, Codex, Cursor or an OpenAI SDK script.
 
 ## Installation
+
+**Deprecated:** for new setups, install [ComfyUI-Workflow-Endpoints](https://github.com/MyNewWish/ComfyUI-Workflow-Endpoints#install) instead. The steps below are kept for existing users.
 
 In Claude Code:
 
